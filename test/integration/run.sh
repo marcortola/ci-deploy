@@ -170,7 +170,7 @@ expect_eq "$(answer 127.0.0.3 a)" "app-a v2" "app A answers v2 on the second ser
 expect_eq "$(answer 127.0.0.2 b)" "app-b v1" "app B is untouched"
 hook=$(cat "$WORK/hook.log")
 expect_match "$hook" "^kamal=$ROOT/(bin|vendor/bundle/ruby/[^/]+/bin)/kamal$" "the hook reaches this revision's kamal"
-expect_match "$hook" "^kamal_version=2\.10\.0$" "the hook runs the locked Kamal"
+expect_match "$hook" "^kamal_version=2\.10\.1$" "the hook runs the locked Kamal"
 expect_match "$hook" "bundle=$ROOT/Gemfile" "the hook runs with this revision's bundle"
 expect_match "$hook" "version=v2" "the hook sees the incoming version"
 expect_match "$hook" "^ok$" "the hook ran a command from the incoming image"

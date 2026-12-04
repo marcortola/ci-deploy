@@ -45,7 +45,7 @@ jobs:
         working-directory: test/fixtures/consumer
         run: |
           kamal version | tee "$RUNNER_TEMP/kamal-version"
-          grep -qx '2.10.0' "$RUNNER_TEMP/kamal-version"
+          grep -qx '2.10.1' "$RUNNER_TEMP/kamal-version"
           kamal config -c etc/kamal/deploy.yml > "$RUNNER_TEMP/config.yml"
           grep -q '192.0.2.11' "$RUNNER_TEMP/config.yml"
           test "$(printf '%s' "$REGISTRY_PASSWORD" | wc -l)" -eq 1

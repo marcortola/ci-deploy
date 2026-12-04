@@ -114,7 +114,7 @@ a setting; none is decided silently.
 
 | Point | Variants found | How it is chosen here |
 | --- | --- | --- |
-| Kamal version | 2.2.2, 2.4.0, 2.10.0 | Fixed to 2.10.0 by `Gemfile.lock`. Components on older versions must pass the [proxy pre-check](proxy.md) first. |
+| Kamal version | 2.2.2, 2.4.0, 2.10.0 | Fixed to 2.10.1 by `Gemfile.lock`. Components on older versions must pass the [proxy pre-check](proxy.md) first. |
 | Build and deploy | one `kamal deploy` that builds; `kamal build push` then `kamal deploy --skip-push`; an image built by a separate Buildx step and deployed with `--skip-push` | `build-mode: kamal` (build push, then deploy `--skip-push`, one version) or `build-mode: prebuilt` (deploy an image already published, checked before any host is touched). |
 | Version | Kamal's own (derived per process, so a dirty tree drew two versions); the commit SHA | One version, fixed once: the `version` input, or the commit with one `_uncommitted_` suffix. |
 | Rollback | automatic rollback on; off | `rollback: auto` or `off`, required with no default, so a migration cannot silently drop it. Keep `off` where hooks run migrations older code cannot run against. |

@@ -10,5 +10,5 @@ documents under `docs/`, not here.
 
 | Record | Status |
 | --- | --- |
-| [0001 Shared deploy components](0001-shared-deploy-components.md) | Accepted 2026-10-08, amended 2026-10-08, 2026-10-09 and 2026-10-10 |
+| [0001 Shared deploy components](0001-shared-deploy-components.md) | Accepted 2026-10-08, amended 2026-10-08, 2026-10-09, 2026-10-10 and 2026-12-04 |
 | [0002 Push the env files before kamal deploy](0002-push-env-before-deploy.md) | Accepted 2026-11-21 |

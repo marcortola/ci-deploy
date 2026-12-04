@@ -1,6 +1,6 @@
 # 0001 Shared deploy components
 
-Status: Accepted, 2026-10-08; amended 2026-10-08 (scope cut, see [Amendment](#amendment-2026-10-08-scope-cut)); amended 2026-10-09 (break-glass procedure documented, no launcher); amended 2026-10-10 (production branch to any destination, see [Amendment](#amendment-2026-10-10-production-branch-to-any-destination)).
+Status: Accepted, 2026-10-08; amended 2026-10-08 (scope cut, see [Amendment](#amendment-2026-10-08-scope-cut)); amended 2026-10-09 (break-glass procedure documented, no launcher); amended 2026-10-10 (production branch to any destination, see [Amendment](#amendment-2026-10-10-production-branch-to-any-destination)); amended 2026-12-04 (Kamal 2.10.1, see [Amendment](#amendment-2026-12-04-kamal-2101)).
 Implementation: phase 1 (this repository); consumers migrated to v1.0.0 on 2026-10-09.
 
 ## Context
@@ -23,7 +23,7 @@ Fixes landed in one copy and not in the others.
    `.github/workflows/*.yml`: Dependabot does not see deeper files and a reference elsewhere
    could pin a second revision. The revision check enforces a single revision and the location
    rule (the launcher comparison was removed by the amendment).
-3. **Ruby 3.3 and Kamal 2.10.0 locked** by `Gemfile.lock`. (The local launcher that installed the
+3. **Ruby 3.3 and Kamal 2.10.0 locked** by `Gemfile.lock` (2.10.1 since the 2026-12-04 amendment). (The local launcher that installed the
    same bundle on a workstation was removed by the amendment.)
 4. **Deploy invariants live in one place** (`lib/ci_deploy/deploy.rb`): one explicit version for
    build and deploy; a failed build or missing prebuilt image changes no host; metadata,
@@ -115,3 +115,26 @@ Approved by the user.
 - **Evidence limits.** Covered by the unit and CLI-process tests. The remote-consumption workflow
   runs on pull requests, whose ref is never the production branch, so no remote run exercises a
   production-branch deploy to staging.
+
+## Amendment 2026-12-04: Kamal 2.10.1
+
+Approved by the user after marcortola/actual-budget's CI caught the bug below.
+
+- **Change.** The locked Kamal moves from 2.10.0 to 2.10.1, the only change in that release being
+  that an accessory's `volumes:` entry passes to `docker run` as written
+  ([basecamp/kamal#1738](https://github.com/basecamp/kamal/pull/1738)).
+- **Reason.** 2.10.0 reads every accessory volume that is not an absolute path as a host path
+  relative to `$PWD`, so a Docker named volume (`name:/data`) becomes a bind mount of `$PWD/name`,
+  a directory in the SSH user's home. A consumer's accessory declared with a named volume would
+  start on that empty directory instead of its data.
+- **Consequence.** Accessories with an absolute host path render as before; one with a named
+  volume now mounts the volume, and a relative host path (`data/sub:/data`, `./data:/data`) is
+  passed to Docker unchanged instead of being prefixed with `$PWD`. An accessory with a named
+  volume already booted under v1.0.0 to v1.2.0 keeps running on `$HOME/<name>` until its next
+  `kamal accessory boot` or `reboot`, which then mounts the Docker volume; its data must be moved
+  into the volume first. No consumer scanned on 2026-12-04 was affected. The hook order that
+  [0002](0002-push-env-before-deploy.md) reads from 2.10.0 is unchanged in 2.10.1. Ships as a
+  patch release (v1.2.1).
+- **Evidence limits.** This repository's only accessory test uses an absolute path; the
+  named-volume behaviour rests on upstream's `volume args with docker named volume` test and the
+  v2.10.0...v2.10.1 comparison.

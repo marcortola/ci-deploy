@@ -35,7 +35,7 @@ jobs:
           - scenario: build-failure
             fail: build
     steps:
-      - uses: marcortola/ci-deploy/setup@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
           project-directory: test/fixtures/consumer
           vars: '{"WEB_SERVER_IPS":"192.0.2.10,192.0.2.11","DATABASE_SERVER_IPS":"192.0.2.30"}'
@@ -45,7 +45,7 @@ jobs:
         working-directory: test/fixtures/consumer
         run: |
           kamal version | tee "$RUNNER_TEMP/kamal-version"
-          grep -qx '2.10.0' "$RUNNER_TEMP/kamal-version"
+          grep -qx '2.10.1' "$RUNNER_TEMP/kamal-version"
           kamal config -c etc/kamal/deploy.yml > "$RUNNER_TEMP/config.yml"
           grep -q '192.0.2.11' "$RUNNER_TEMP/config.yml"
           test "$(printf '%s' "$REGISTRY_PASSWORD" | wc -l)" -eq 1
@@ -55,7 +55,7 @@ jobs:
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/deploy@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/deploy@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         id: deploy
         continue-on-error: true
         env:
@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: marcortola/ci-deploy/setup@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
           project-directory: test/fixtures/consumer
           vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30"}'
@@ -94,20 +94,20 @@ jobs:
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/operations@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
           operation: kamal
           args: app exec --reuse "echo 'semi;colon' $(id -u) | wc -c"
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         id: untargeted
         continue-on-error: true
         with:
           operation: proxy-reboot
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
           operation: proxy-reboot
           hosts: 192.0.2.10
@@ -171,7 +171,7 @@ jobs:
           (exec 3<>/dev/tcp/127.0.0.1/18765)
           echo "CI_DEPLOY_ROLLBAR_ENDPOINT=http://127.0.0.1:18765" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/setup@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         id: setup
         continue-on-error: true
         with:
@@ -208,6 +208,6 @@ jobs:
 
       # This repository's own docs and tests reference it, so the check runs on a synthetic
       # consumer pinned to the same commit.
-      - uses: marcortola/ci-deploy/revision-check@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/revision-check@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
           component: test/fixtures/revision-consumer

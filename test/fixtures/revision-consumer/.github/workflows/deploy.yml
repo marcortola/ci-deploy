@@ -10,7 +10,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: marcortola/ci-deploy/setup@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
-      - uses: marcortola/ci-deploy/deploy@db5559d72d30aac74ffca5fa3b80af88df45b563 # feat-push-env-before-deploy
+      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/deploy@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
           rollback: auto

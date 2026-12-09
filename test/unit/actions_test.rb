@@ -150,4 +150,15 @@ class ActionsTest < Minitest::Test
     accessory = File.read(File.join(ROOT, "test/integration/apps/app-a/etc/kamal/deploy.yml"))[/^accessories:.*?^[ \t]+image:[ \t]*(\S+)/m, 1]
     assert_equal froms.fetch("test/integration/app").first, accessory
   end
+
+  # An image the harness started by tag would escape both checks above: it runs only images it
+  # builds from one of those Dockerfiles.
+  def test_the_integration_harness_runs_only_images_it_builds_from_a_pinned_dockerfile
+    script = File.read(File.join(ROOT, "test/integration/run.sh")).gsub("\\\n", " ")
+    built = script.scan(/docker build\b[^\n]*?-t "([^"]+)" "\$IT\/([\w-]+)"/).to_h
+    built.each_value { |dir| assert dockerfiles.key?("test/integration/#{dir}"), "run.sh builds test/integration/#{dir}, which has no Dockerfile" }
+    started = script.scan(/^\s*docker run\b[^\n]*?\s(\S+)\s*>/).flatten.map { |image| image.delete('"') }
+    refute_empty started
+    started.each { |image| assert_includes built.keys, image, "run.sh runs #{image}, which it does not build" }
+  end
 end

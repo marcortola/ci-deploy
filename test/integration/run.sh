@@ -75,7 +75,8 @@ web_env() { docker exec "$PREFIX-host$(host_index "$1")" cat /root/.kamal/apps/i
 
 step "Start the registry and two servers"
 docker network create "$NETWORK" >/dev/null
-docker run -d --name "$PREFIX-registry" --network "$NETWORK" -p "$REGISTRY:5000" registry:2 >/dev/null
+docker build -q -t "$PREFIX-registry" "$IT/registry" >/dev/null
+docker run -d --name "$PREFIX-registry" --network "$NETWORK" -p "$REGISTRY:5000" "$PREFIX-registry" >/dev/null
 docker build -q -t "$PREFIX-host" "$IT/host" >/dev/null
 for i in 1 2; do
     docker run -d --privileged --name "$PREFIX-host$i" --network "$NETWORK" -p "${HOSTS[$((i - 1))]}:2222:22" \

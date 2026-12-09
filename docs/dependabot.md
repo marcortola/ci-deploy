@@ -44,8 +44,9 @@ consumers move. Kamal patch versions still arrive through Dependabot. A Kamal mi
 upgrade is done by hand as a release (see [releasing](releasing.md)).
 
 The integration suite's images are pinned by digest, and a `docker` entry lists the directories
-of their Dockerfiles (`/test/integration/app`, `/test/integration/host`); the test above fails
-when a Dockerfile's directory is missing. The persistent accessory in
+of their Dockerfiles (`/test/integration/app`, `/test/integration/host`,
+`/test/integration/registry`); the test above fails when a Dockerfile's directory is missing, and
+when `test/integration/run.sh` runs an image it does not build from one. The persistent accessory in
 `test/integration/apps/app-a/etc/kamal/deploy.yml` runs the app image's base, which Dependabot
 does not update there: `test/unit/actions_test.rb` fails until it names the same reference as
 `test/integration/app/Dockerfile`, so a bump's pull request is completed by hand.

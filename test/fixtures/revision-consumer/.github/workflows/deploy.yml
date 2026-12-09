@@ -10,9 +10,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/setup@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         with:
           known-hosts: ${{ vars.KNOWN_HOSTS }}
-      - uses: marcortola/ci-deploy/deploy@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/deploy@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         with:
           rollback: auto

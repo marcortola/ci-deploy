@@ -44,7 +44,7 @@ jobs:
           - scenario: build-failure
             fail: build
     steps:
-      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/setup@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         with:
           known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
@@ -70,7 +70,7 @@ jobs:
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/deploy@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/deploy@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         id: deploy
         continue-on-error: true
         env:
@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/setup@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         with:
           known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
@@ -110,20 +110,20 @@ jobs:
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/operations@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         with:
           operation: kamal
           args: app exec --reuse "echo 'semi;colon' $(id -u) | wc -c"
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/operations@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         id: untargeted
         continue-on-error: true
         with:
           operation: proxy-reboot
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/operations@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         with:
           operation: proxy-reboot
           hosts: 192.0.2.10
@@ -192,7 +192,7 @@ jobs:
           (exec 3<>/dev/tcp/127.0.0.1/18765)
           echo "CI_DEPLOY_ROLLBAR_ENDPOINT=http://127.0.0.1:18765" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/setup@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         id: setup
         continue-on-error: true
         with:
@@ -230,6 +230,6 @@ jobs:
 
       # This repository's own docs and tests reference it, so the check runs on a synthetic
       # consumer pinned to the same commit.
-      - uses: marcortola/ci-deploy/revision-check@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/revision-check@8081ad8356df8ff2cfe214b23e909f49132297b6 # feat-pin-host-keys
         with:
           component: test/fixtures/revision-consumer

@@ -32,3 +32,17 @@ updates:
     groups:
       bundler:
         patterns: ["*"]
+
+  # The integration suite's images, pinned by digest. The accessory in
+  # test/integration/apps/app-a/etc/kamal/deploy.yml runs the app image's base, which Dependabot
+  # does not read there: test/unit/actions_test.rb fails until it names the bumped reference too.
+  - package-ecosystem: docker
+    directories:
+      - /test/integration/app
+      - /test/integration/host
+      - /test/integration/registry
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]

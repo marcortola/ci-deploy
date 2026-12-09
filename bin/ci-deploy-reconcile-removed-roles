@@ -19,7 +19,8 @@
 # KAMAL_VERSION. Optional args: a `kamal config` selector, e.g.
 #   ci-deploy-reconcile-removed-roles -c "./etc/kamal/deploy-$KAMAL_DESTINATION.yml"
 # Without one it uses CI_DEPLOY_HOOK_CONFIG or CI_DEPLOY_CONFIG (else ./etc/kamal/deploy.yml) and
-# KAMAL_DESTINATION. Best-effort -- it never fails the deploy.
+# KAMAL_DESTINATION. Best-effort -- it never fails the deploy. Host keys are checked strictly: a
+# host missing from known_hosts (the setup action's known-hosts input) is refused and skipped.
 set -e
 
 _here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -73,7 +74,7 @@ _roles_line=$(printf '%s\n' "$_roles" | tr '\n' ' ')
 echo "[reconcile] $_service/${KAMAL_DESTINATION:-none}: desired roles = ${_roles_line}"
 for _host in $_hosts; do
     echo "[reconcile] host $_host:"
-    ssh -p "$_ssh_port" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=10 \
+    ssh -p "$_ssh_port" -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=10 \
         "$SSH_USER@$_host" "sh -s '$_service' '${KAMAL_DESTINATION:-}' '$_roles_line'" < "$_remote" \
         || echo "  ssh failed (non-fatal)"
 done

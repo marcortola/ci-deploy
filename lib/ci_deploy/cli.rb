@@ -9,6 +9,7 @@ require_relative "deploy"
 require_relative "metadata"
 require_relative "notify"
 require_relative "env_export"
+require_relative "known_hosts"
 require_relative "terraform_outputs"
 require_relative "operations"
 require_relative "revision_check"
@@ -27,6 +28,7 @@ module CiDeploy
     def run
       command = @argv.first.to_s
       handler = {
+        "known-hosts" => :known_hosts,
         "export-env" => :export_env,
         "terraform-outputs" => :terraform_outputs,
         "prepare-secrets" => :prepare_secrets,
@@ -40,7 +42,7 @@ module CiDeploy
         "revision-check" => :revision_check
       }[command]
       unless handler
-        @out.puts "usage: ci-deploy <#{%w[export-env terraform-outputs prepare-secrets kamal-env deploy cleanup notify report-setup-failure finish operation revision-check].join('|')}>"
+        @out.puts "usage: ci-deploy <#{%w[known-hosts export-env terraform-outputs prepare-secrets kamal-env deploy cleanup notify report-setup-failure finish operation revision-check].join('|')}>"
         return 2
       end
 
@@ -91,6 +93,16 @@ module CiDeploy
     end
 
     def runner = Runner.new(out: @out, chdir: project_dir)
+
+    # The setup action's step before the SSH agent and every step that can reach a host: a missing
+    # or malformed input fails the job before anything connects. Standard library only.
+    def known_hosts
+      entries = KnownHosts.parse(input("KNOWN_HOSTS"))
+      KnownHosts.new(home: @env.fetch("HOME", "").empty? ? Dir.home : @env.fetch("HOME")).write(entries)
+      @out.puts "Pinned #{entries.size} SSH host keys; Kamal and the ci-deploy helpers refuse any other:"
+      entries.each { |entry| @out.puts "  #{entry.hosts} #{entry.type}" }
+      0
+    end
 
     def export_env
       result = EnvExport.new(github: @github).call(vars_json: input("VARS"), secrets_json: input("SECRETS"))

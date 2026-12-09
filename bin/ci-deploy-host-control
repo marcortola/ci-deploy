@@ -17,7 +17,9 @@
 #
 # Env in: SSH_USER (required), SSH_PORT (default 22), KAMAL_DESTINATION, the hosts variable.
 # Exits with the remote command's status, so the caller decides whether a failure is fatal: a
-# pre-deploy pause usually is, a post-deploy resume usually only warns.
+# pre-deploy pause usually is, a post-deploy resume usually only warns. Host keys are checked
+# strictly: the host must be in known_hosts (the setup action's known-hosts input pins it there),
+# or ssh refuses it and the script exits 255.
 set -eu
 
 _command=""
@@ -70,5 +72,5 @@ case "$_host" in
     ''|*[!A-Za-z0-9._:-]*) echo "ci-deploy-host-control: invalid or missing primary host in $_hosts_var" >&2; exit 1 ;;
 esac
 
-ssh -p "${SSH_PORT:-22}" -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=10 \
+ssh -p "${SSH_PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=10 \
     "$SSH_USER@$_host" "${_sudo}${_command} ${_action}"

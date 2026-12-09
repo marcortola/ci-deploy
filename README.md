@@ -10,7 +10,7 @@ Released under the MIT licence; see `LICENSE`.
 
 | Directory | What it does |
 | --- | --- |
-| `setup/` | Checks out the component at the workflow's commit, installs Ruby 3.3 and the locked Kamal (2.10.1), loads the SSH key, exports variables, secrets and Terraform outputs, copies the Kamal secrets file, puts this revision's helpers on `PATH` and exports `BUNDLE_GEMFILE` and `RUBYLIB` for the rest of the job. Given the deploy's destination (`report-destination`), it reports its own failure to Rollbar as a failed deploy, since GitHub then skips the deploy action. |
+| `setup/` | Pins the SSH host keys (`known-hosts`, required) so every SSH connection of the job refuses a host whose key is missing or different, checks out the component at the workflow's commit, installs Ruby 3.3 and the locked Kamal (2.10.1), loads the SSH key, exports variables, secrets and Terraform outputs, copies the Kamal secrets file, puts this revision's helpers on `PATH` and exports `BUNDLE_GEMFILE` and `RUBYLIB` for the rest of the job. Given the deploy's destination (`report-destination`), it reports its own failure to Rollbar as a failed deploy, since GitHub then skips the deploy action. |
 | `deploy/` | Builds (or checks) one explicit image version, deploys exactly that version, rolls back if the required `rollback` input says so, then always runs cleanup and Rollbar reporting and re-raises the deploy's own result. |
 | `operations/` | The operations catalog: accessories, commands on hosts or in the app, consoles per stack, logs, proxy details, restart and reboot (explicit target only), free Kamal arguments. |
 | `dependabot-merge/` | Merges a Dependabot security fix inside the caret range with an open alert; optionally dispatches the deploy workflow. |
@@ -31,8 +31,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: marcortola/ci-deploy/setup@<sha> # v1.0.0
+      - uses: marcortola/ci-deploy/setup@<sha> # v2.0.0
         with:
+          known-hosts: ${{ vars.KNOWN_HOSTS }}   # required: see Migrating from v1 to v2
           config: etc/kamal/deploy.yml
           vars: ${{ toJSON(vars) }}
           secrets: ${{ toJSON(secrets) }}
@@ -45,7 +46,7 @@ jobs:
           ssh-user: deploy
           report-destination: staging   # the deploy's destination: a setup failure reaches Rollbar
 
-      - uses: marcortola/ci-deploy/deploy@<sha> # v1.0.0
+      - uses: marcortola/ci-deploy/deploy@<sha> # v2.0.0
         with:
           destination: staging
           rollback: "off"   # required: auto or off
@@ -54,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@<sha> # v7.0.1
-      - uses: marcortola/ci-deploy/revision-check@<sha> # v1.0.0
+      - uses: marcortola/ci-deploy/revision-check@<sha> # v2.0.0
       # ... the component's install, lint and test steps
 ```
 
@@ -73,6 +74,82 @@ Each action's `action.yml` documents its inputs and outputs. The guides:
 - [Reverting](docs/reverting.md): undoing an adoption or a bad release.
 - [Releasing](docs/releasing.md).
 - [Design records](docs/design-records/README.md).
+
+## Migrating from v1 to v2
+
+v2 checks SSH host keys. v1 trusted whatever key a host presented the first time the job reached
+it, so a runner could not tell a server from an impostor at the same address. Now setup's
+`known-hosts` input is required, and every SSH connection of the job refuses a host whose key is
+not in it, or differs from it: Kamal's own (net-ssh), `ci-deploy-host-control`,
+`ci-deploy-reconcile-removed-roles`, and any other `ssh` that reads `~/.ssh/config`. Setup fails
+before it loads the SSH key or anything reaches a host, when the input is empty or a line is not
+a known_hosts entry Kamal reads.
+
+**What the input takes.** known_hosts lines, `host keytype base64-key`, one per host and key type,
+as many hosts as the job reaches: every server and accessory host, a jump host (`ssh.proxy`) and a
+remote builder. A host on a port other than 22 is written `[address]:port`, with the port Kamal
+connects to (`ssh.port`): `[192.0.2.10]:2222 ssh-ed25519 AAAA...`. A host the configuration lists
+by address (Terraform's IP outputs) is written as that address. A host Kamal reaches by name is
+looked up under the name and the address it resolved to, and Kamal's known_hosts reader (SSHKit)
+finds a plain line only when that one line names both: `web.example.com,192.0.2.10 ssh-ed25519
+AAAA...` (or `[web.example.com]:2222,[192.0.2.10]:2222` on another port). The name alone, or the
+name and the address on two lines, is not found and the host is refused; hashed lines, as
+`ssh-keyscan -H` prints them, match on the name alone. Several hosts can share a line
+(`192.0.2.10,192.0.2.11 ssh-ed25519 AAAA...`). Blank lines and `#` comments are ignored. Setup
+refuses a line that pins nothing or that Kamal ignores: a fingerprint (`SHA256:...`), a bare
+public key, a `@cert-authority` or `@revoked` line, a pattern (`*`, `?`, `!`), a port outside
+brackets and a key type other than `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384`,
+`-nistp521`, `ssh-rsa` and `ssh-dss`. The value is public, so a repository or environment
+variable holds it, not a secret:
+
+```yaml
+- uses: marcortola/ci-deploy/setup@<sha> # v2.0.0
+  with:
+    known-hosts: ${{ vars.KNOWN_HOSTS }}
+```
+
+**Getting the value.** Either:
+
+- run `ssh-keyscan` once, from a network you trust, and check what it printed against the server
+  itself before storing it: `ssh-keyscan -p 2222 192.0.2.10 192.0.2.11 > known_hosts`, then
+  `ssh-keygen -lf known_hosts` here and `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the
+  server (or its provider's console) must show the same fingerprints. `ssh-keyscan` prints one
+  name per line, so scan a host Kamal reaches by name with `-H`, or add its address to each of
+  its lines; or
+- take it from Terraform when the infrastructure knows the host keys (it generated them, or reads
+  them back from the servers' cloud-init): publish them as a GitHub variable with the `github`
+  provider's `github_actions_variable`, or read the output in an earlier step and pass that
+  step's output. Setup's own `outputs-map` runs after the keys are pinned, so it cannot feed this
+  input.
+
+A rebuilt or reinstalled server presents a new key and is refused until the variable is updated:
+that refusal is the point, so update the value only once the new key is checked the same way.
+
+**In a public repository.** Its run logs are public, and GitHub prints a step's inputs in them, so
+the value of `known-hosts` shows in every run. A host key is no secret, but an origin address
+behind a proxy such as Cloudflare is: it lets anyone reach the server around the proxy. Store
+hashed lines (`ssh-keyscan -H`), which name no host and which Kamal matches as it does plain ones,
+and keep them in a variable, never in a committed file. Hashing keeps the addresses out of the
+input only: Kamal's own output names each host it connects to, so an origin that must stay hidden
+also needs a firewall that admits only the proxy on its web ports.
+
+**Limits.**
+
+- Kamal reads the setting from `~/.ssh/config`. A configuration with `ssh: config: false`, or a
+  `config` list of files without `~/.ssh/config`, makes Kamal skip it and trust new keys again;
+  ci-deploy does not detect that (setup does not render the configuration), so remove the key.
+- Git over SSH to github.com in the same job is checked too. GitHub-hosted runners ship its keys
+  in `/etc/ssh/ssh_known_hosts`; elsewhere, add github.com's lines, checked against the
+  fingerprints GitHub publishes.
+- The keys go to `$HOME/.ssh`, where net-ssh looks. OpenSSH reads the home directory of the
+  user's account instead; they are the same on GitHub-hosted runners, but a container job whose
+  `HOME` differs leaves the helpers without the keys, and they refuse every host.
+- By hand (see [running Kamal by hand](docs/adoption.md#running-kamal-by-hand-break-glass)), the
+  helpers refuse a host missing from your own `~/.ssh/known_hosts`.
+
+**Steps.** Store the value as a variable, add `known-hosts` to every setup step, then move every
+reference to the v2.0.0 SHA; Dependabot's grouped pull request for v2.0.0 fails at setup until the
+input is there.
 
 ## Development
 

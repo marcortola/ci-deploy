@@ -91,6 +91,28 @@ class ActionsTest < Minitest::Test
     steps("setup")[0...-1].each { |s| refute s["if"].to_s.match?(/always\(\)|failure\(\)/), "#{s['name']} runs after a failure" }
   end
 
+  # Composite actions do not enforce `required`, so the input's own step fails on an empty value.
+  # It runs on the locked Ruby, after the only steps that make no SSH connection (checkout over
+  # HTTPS, the paths, Ruby setup) and before the SSH agent, so nothing reaches a host unpinned.
+  def test_setup_pins_the_host_keys_after_ruby_and_before_anything_can_reach_a_host
+    assert_equal true, ACTIONS.dig("setup", "inputs", "known-hosts", "required")
+    refute ACTIONS.dig("setup", "inputs", "known-hosts").key?("default"), "known-hosts must be given by every consumer"
+    names = steps("setup").map { |s| s["name"] }
+    index = names.index("Pin the SSH host keys")
+    assert_equal ["Check out the repository", "Point the job at this revision's tooling", "Set up Ruby and the locked Kamal bundle"], names.first(index)
+    assert_equal "Load the SSH key", names[index + 1]
+    pin = steps("setup")[index]
+    assert_equal 'ruby "$CI_DEPLOY_HOME/bin/ci-deploy" known-hosts', pin["run"]
+    assert_equal({ "CI_DEPLOY_IN_KNOWN_HOSTS" => "${{ inputs.known-hosts }}" }, pin["env"])
+    assert_nil pin["if"]
+  end
+
+  # Every SSH path checks host keys strictly; the trust-on-first-use option must not come back.
+  def test_no_ssh_path_accepts_a_new_host_key
+    output, status = Open3.capture2e("git", "-C", ROOT, "grep", "-n", "-i", "-e", "accept[-]new")
+    assert_equal 1, status.exitstatus, "git grep failed or found matches:\n#{output}"
+  end
+
   def test_deploy_and_operations_check_they_run_the_setup_revision
     assert_equal "${{ github.action_path }}/..", step("deploy", "deploy").dig("env", "CI_DEPLOY_ACTION_HOME")
     ops = steps("operations").find { |s| s["run"] }
@@ -112,5 +134,31 @@ class ActionsTest < Minitest::Test
     ACTIONS.each_key { |name| assert_includes directories, "/#{name}", "Dependabot does not scan #{name}/action.yml" }
     assert_includes directories, "/"
     assert(config["updates"].any? { |u| u["package-ecosystem"] == "bundler" })
+
+    docker = config["updates"].select { |u| u["package-ecosystem"] == "docker" }.flat_map { |u| u["directories"] || [u["directory"]] }
+    dockerfiles.each_key { |dir| assert_includes docker, "/#{dir}", "Dependabot does not scan #{dir}/Dockerfile" }
+  end
+
+  def dockerfiles = Dir.glob("**/Dockerfile", base: ROOT).reject { |path| path.start_with?("vendor/") }.to_h { |path| [File.dirname(path), File.read(File.join(ROOT, path))] }
+
+  # Images are pinned by digest, which Dependabot bumps in the Dockerfiles. The integration
+  # accessory runs the app image's base from a Kamal file Dependabot does not read: it must name
+  # the very same reference, so a bump of the Dockerfile fails here until the accessory follows.
+  def test_integration_images_are_pinned_by_digest_and_the_accessory_follows_the_app_image
+    froms = dockerfiles.transform_values { |text| text.scan(/^FROM\s+(\S+)/).flatten }
+    froms.each { |dir, images| images.each { |image| assert_match(/\A[^@\s]+:[^@\s]+@sha256:\h{64}\z/, image, "#{dir}/Dockerfile") } }
+    accessory = File.read(File.join(ROOT, "test/integration/apps/app-a/etc/kamal/deploy.yml"))[/^accessories:.*?^[ \t]+image:[ \t]*(\S+)/m, 1]
+    assert_equal froms.fetch("test/integration/app").first, accessory
+  end
+
+  # An image the harness started by tag would escape both checks above: it runs only images it
+  # builds from one of those Dockerfiles.
+  def test_the_integration_harness_runs_only_images_it_builds_from_a_pinned_dockerfile
+    script = File.read(File.join(ROOT, "test/integration/run.sh")).gsub("\\\n", " ")
+    built = script.scan(/docker build\b[^\n]*?-t "([^"]+)" "\$IT\/([\w-]+)"/).to_h
+    built.each_value { |dir| assert dockerfiles.key?("test/integration/#{dir}"), "run.sh builds test/integration/#{dir}, which has no Dockerfile" }
+    started = script.scan(/^\s*docker run\b[^\n]*?\s(\S+)\s*>/).flatten.map { |image| image.delete('"') }
+    refute_empty started
+    started.each { |image| assert_includes built.keys, image, "run.sh runs #{image}, which it does not build" }
   end
 end

@@ -7,7 +7,8 @@ name: Remote consumption
 # Kamal is replaced by test/remote/kamal and the env push by test/remote/ci-deploy-push-env, which
 # record their calls, so the scenarios check the action wiring: one version, the env push right
 # before the deploy, outputs, rollback, cleanup and reporting after a failure, the re-raised
-# result, and setup reporting its own failure to a local stand-in for Rollbar.
+# result, the host keys pinned and checked strictly, and setup reporting its own failure (a
+# missing known-hosts input included) to a local stand-in for Rollbar.
 
 on:
   pull_request:
@@ -18,6 +19,14 @@ permissions:
 concurrency:
   group: remote-consumer-${{ github.ref }}
   cancel-in-progress: true
+
+# What a consumer passes as setup's known-hosts: the fixture's hosts, pinned to a throwaway key.
+# No scenario reaches them, so the key only has to be a well-formed one.
+env:
+  KNOWN_HOSTS: |
+    192.0.2.10 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ
+    192.0.2.11 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ
+    192.0.2.30 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ
 
 jobs:
   deploy:
@@ -35,8 +44,9 @@ jobs:
           - scenario: build-failure
             fail: build
     steps:
-      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/setup@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         with:
+          known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
           vars: '{"WEB_SERVER_IPS":"192.0.2.10,192.0.2.11","DATABASE_SERVER_IPS":"192.0.2.30"}'
           secrets: '{"REGISTRY_PASSWORD":"first line\nsecond line"}'
@@ -50,12 +60,17 @@ jobs:
           grep -q '192.0.2.11' "$RUNNER_TEMP/config.yml"
           test "$(printf '%s' "$REGISTRY_PASSWORD" | wc -l)" -eq 1
 
+      - name: Check the host keys are pinned and checked strictly
+        run: |
+          grep -q '^192\.0\.2\.30 ssh-ed25519 ' ~/.ssh/known_hosts
+          ssh -G 192.0.2.10 | grep -qx 'stricthostkeychecking true'
+
       - name: Put the recording Kamal and env push first on PATH
         run: |
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/deploy@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/deploy@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         id: deploy
         continue-on-error: true
         env:
@@ -84,8 +99,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/setup@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         with:
+          known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
           vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30"}'
 
@@ -94,20 +110,20 @@ jobs:
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/operations@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         with:
           operation: kamal
           args: app exec --reuse "echo 'semi;colon' $(id -u) | wc -c"
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/operations@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         id: untargeted
         continue-on-error: true
         with:
           operation: proxy-reboot
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/operations@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         with:
           operation: proxy-reboot
           hosts: 192.0.2.10
@@ -132,6 +148,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Fails at the host keys, after Ruby setup and before the SSH key or any export.
+          - scenario: unpinned
+            project-directory: test/fixtures/consumer
+            outputs-map: ""
+            report-destination: staging
           # Fails in its first step after checkout, before Ruby is set up or anything is exported.
           - scenario: early
             project-directory: test/fixtures/missing
@@ -171,10 +192,11 @@ jobs:
           (exec 3<>/dev/tcp/127.0.0.1/18765)
           echo "CI_DEPLOY_ROLLBAR_ENDPOINT=http://127.0.0.1:18765" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/setup@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         id: setup
         continue-on-error: true
         with:
+          known-hosts: ${{ matrix.scenario != 'unpinned' && env.KNOWN_HOSTS || '' }}
           project-directory: ${{ matrix.project-directory }}
           vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30"}'
           secrets: '{"ROLLBAR_SERVER_TOKEN":"remote-fake-token"}'
@@ -208,6 +230,6 @@ jobs:
 
       # This repository's own docs and tests reference it, so the check runs on a synthetic
       # consumer pinned to the same commit.
-      - uses: marcortola/ci-deploy/revision-check@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
+      - uses: marcortola/ci-deploy/revision-check@0b56841ffbd3db60ce7d01724139f83261755b8c # feat-pin-host-keys
         with:
           component: test/fixtures/revision-consumer

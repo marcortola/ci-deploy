@@ -14,7 +14,11 @@
 #   4. deploys through bin/ci-deploy: a prebuilt image, a Kamal build, a failed build (no host
 #      touched), a failed health check rolled back, with the hooks reaching the same kamal and
 #      reading this deploy's secrets (the env files are pushed first);
-#   5. runs commands, and boots and reboots a persistent accessory.
+#   5. runs commands, and boots and reboots a persistent accessory;
+#   6. shows Kamal refusing a server whose host key is not pinned, or pinned to another key.
+#
+# The servers' host keys are pinned first, through the setup action's own step, as a consumer's
+# known-hosts input pins them; every Kamal run after that checks them strictly.
 #
 # Everything it starts is named cid-it-* and removed on exit; CI_DEPLOY_IT_KEEP=1 keeps it running.
 set -euo pipefail
@@ -53,7 +57,8 @@ fail() { echo "  FAIL: $*" >&2; exit 1; }
 expect_eq() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; ok "$3"; }
 expect_match() { printf '%s' "$1" | grep -qE -- "$2" || fail "$3: '$2' not found in: $1"; ok "$3"; }
 
-# Rebinds HOME so Kamal's known hosts, Docker logins and Bundler state stay in the work directory.
+# Rebinds HOME so the pinned host keys, Kamal's SSH config, Docker logins and Bundler state stay in
+# the work directory.
 export HOME="$WORK/home" XDG_CACHE_HOME="$WORK/home/.cache"
 mkdir -p "$HOME"
 export IT_SSH_KEY="$WORK/id_ed25519" IT_REGISTRY_PASSWORD=it-password
@@ -70,7 +75,8 @@ web_env() { docker exec "$PREFIX-host$(host_index "$1")" cat /root/.kamal/apps/i
 
 step "Start the registry and two servers"
 docker network create "$NETWORK" >/dev/null
-docker run -d --name "$PREFIX-registry" --network "$NETWORK" -p "$REGISTRY:5000" registry:2 >/dev/null
+docker build -q -t "$PREFIX-registry" "$IT/registry" >/dev/null
+docker run -d --name "$PREFIX-registry" --network "$NETWORK" -p "$REGISTRY:5000" "$PREFIX-registry" >/dev/null
 docker build -q -t "$PREFIX-host" "$IT/host" >/dev/null
 for i in 1 2; do
     docker run -d --privileged --name "$PREFIX-host$i" --network "$NETWORK" -p "${HOSTS[$((i - 1))]}:2222:22" \
@@ -86,6 +92,13 @@ for host in "${HOSTS[@]}"; do
         "root@$host" docker info >/dev/null || fail "server $host did not come up"
 done
 ok "servers reachable over SSH with Docker running"
+
+step "Pin the servers' host keys, as the setup action does with a consumer's known-hosts input"
+# The harness scans its own disposable servers; a consumer scans once, from a trusted network.
+CI_DEPLOY_IN_KNOWN_HOSTS=$(ssh-keyscan -p 2222 "${HOSTS[@]}" 2>/dev/null) ruby "$ROOT/bin/ci-deploy" known-hosts > "$WORK/last.log" 2>&1 \
+    || fail "pinning the host keys failed"
+expect_match "$(cat "$HOME/.ssh/known_hosts")" "^\[127\.0\.0\.3\]:2222 ssh-ed25519 " "both servers' keys are pinned"
+expect_match "$(cat "$HOME/.ssh/config")" "StrictHostKeyChecking yes" "Kamal's SSH config checks host keys strictly"
 
 step "Publish the prebuilt images"
 publish() { docker build -q --label "service=it-$1" --build-arg "HEALTH=${3:-ok}" -t "$REGISTRY/it/$1:$2" "$IT/app" >/dev/null && docker push -q "$REGISTRY/it/$1:$2" >/dev/null; }
@@ -234,3 +247,16 @@ ci app-a operation CI_DEPLOY_IN_OPERATION=accessory-reboot CI_DEPLOY_IN_TARGET=s
 expect_eq "$(docker exec "$PREFIX-host1" cat /var/lib/it-store/marker)" "$marker" "the accessory's data survives the reboot"
 ci app-a operation CI_DEPLOY_IN_OPERATION=accessory-details CI_DEPLOY_IN_TARGET=store || fail "accessory details failed"
 expect_match "$(cat "$WORK/last.log")" "Up " "the accessory runs after the reboot"
+
+step "Kamal refuses a server whose host key is not pinned, or pinned to another key"
+cp "$HOME/.ssh/known_hosts" "$WORK/known_hosts.pinned"
+: > "$HOME/.ssh/known_hosts"
+status=0; ci app-a operation CI_DEPLOY_IN_OPERATION=host-exec CI_DEPLOY_IN_COMMAND=true || status=$?
+[ "$status" -ne 0 ] || fail "Kamal reached a server whose host key is not pinned"
+expect_match "$(cat "$WORK/last.log")" "is unknown for" "Kamal refuses a server whose host key is not pinned"
+ssh-keygen -q -t ed25519 -N '' -f "$WORK/other_host_key"
+for host in "${HOSTS[@]}"; do echo "[$host]:2222 $(cut -d' ' -f1,2 "$WORK/other_host_key.pub")"; done > "$HOME/.ssh/known_hosts"
+status=0; ci app-a operation CI_DEPLOY_IN_OPERATION=host-exec CI_DEPLOY_IN_COMMAND=true || status=$?
+[ "$status" -ne 0 ] || fail "Kamal reached a server whose host key differs from the pinned one"
+expect_match "$(cat "$WORK/last.log")" "does not match for" "Kamal refuses a server whose host key differs from the pinned one"
+cp "$WORK/known_hosts.pinned" "$HOME/.ssh/known_hosts"

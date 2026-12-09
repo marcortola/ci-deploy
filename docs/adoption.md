@@ -8,7 +8,7 @@ phases and their order stay in the component.
 
 1. **Pick a release.** Use the SHA of a release tag (see [releasing](releasing.md)). Every
    reference in the component uses that full SHA with the release as a comment:
-   `uses: marcortola/ci-deploy/deploy@<40-character sha> # v1.0.0`.
+   `uses: marcortola/ci-deploy/deploy@<40-character sha> # v2.0.0`.
 2. **Move every reference to a top-level workflow.** References belong in
    `.github/workflows/*.yml`. A local composite action under `.github/workflows/shared/` must not
    reference this repository: Dependabot's workflow entry would never update it, and the
@@ -19,6 +19,11 @@ phases and their order stay in the component.
    component's `Gemfile` entry for Kamal (or the `gem install kamal` step); the locked Kamal comes
    from this repository. The secrets file is copied to `.kamal/`; keep that copy git-ignored, or
    the working tree is dirty and the derived version carries an `_uncommitted_` suffix.
+
+   Pass the known_hosts lines of every host the job reaches as `known-hosts` (required): setup
+   pins them before the SSH key is loaded, and every SSH connection of the job refuses any other
+   host key. The README's [Migrating from v1 to v2](../README.md#migrating-from-v1-to-v2) says
+   what to put there and how to get it.
 
    In a deploy job, pass setup the same destination expression as the deploy step, as
    `report-destination` (and the deploy's `environment-name`, if it sets one, as
@@ -36,12 +41,13 @@ phases and their order stay in the component.
    changing the job's result, and nothing reaches Rollbar.
 
    ```yaml
-   - uses: marcortola/ci-deploy/setup@<sha> # v1.0.0
+   - uses: marcortola/ci-deploy/setup@<sha> # v2.0.0
      with:
+       known-hosts: ${{ vars.KNOWN_HOSTS }}
        secrets: ${{ toJSON(secrets) }}
        report-destination: ${{ inputs.destination }}
        # ...
-   - uses: marcortola/ci-deploy/deploy@<sha> # v1.0.0
+   - uses: marcortola/ci-deploy/deploy@<sha> # v2.0.0
      with:
        destination: ${{ inputs.destination }}
        rollback: auto
@@ -82,13 +88,13 @@ phases and their order stay in the component.
 
    ```yaml
    # The roles Kamal will keep
-   - uses: marcortola/ci-deploy/operations@<sha> # v1.0.0
+   - uses: marcortola/ci-deploy/operations@<sha> # v2.0.0
      with:
        operation: kamal
        args: config
        destination: production
    # The roles running on every host of that destination
-   - uses: marcortola/ci-deploy/operations@<sha> # v1.0.0
+   - uses: marcortola/ci-deploy/operations@<sha> # v2.0.0
      with:
        operation: host-exec
        server: all
@@ -136,6 +142,9 @@ a setting; none is decided silently.
 
 ## Behaviour changes to review before adopting
 
+- **Host keys are checked.** A copied workflow that let `ssh` trust a host's key on first contact
+  now refuses every host not in `known-hosts`, Kamal's connections included; a rebuilt server is
+  refused until its new key is pinned.
 - **Removed-role reconciliation now runs.** The copied `reconcile-removed-roles` compared
   `roles:` while Kamal 2.10 prints `:roles:`, so it always skipped (fail-safe). The shared
   `ci-deploy-reconcile-removed-roles` parses Kamal's real output (covered by a test against
@@ -190,6 +199,9 @@ mkdir -p .kamal && cp etc/kamal/secrets-common .kamal/ # setup's secrets-file co
 
 kamal config -c etc/kamal/deploy.yml -d staging        # read the rendered configuration first
 ```
+
+The helpers check host keys strictly against your own `~/.ssh/known_hosts`: add the lines the
+component's `known-hosts` variable holds before the first run, or they refuse every host.
 
 Without `RUBYLIB` the configuration fails to render (`cannot load such file -- ci_deploy/hosts`);
 without `CI_DEPLOY_HOOKS_LIB` every hook that sources the helpers stops at its first line, and

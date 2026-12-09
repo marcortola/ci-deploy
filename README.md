@@ -125,6 +125,14 @@ variable holds it, not a secret:
 A rebuilt or reinstalled server presents a new key and is refused until the variable is updated:
 that refusal is the point, so update the value only once the new key is checked the same way.
 
+**In a public repository.** Its run logs are public, and GitHub prints a step's inputs in them, so
+the value of `known-hosts` shows in every run. A host key is no secret, but an origin address
+behind a proxy such as Cloudflare is: it lets anyone reach the server around the proxy. Store
+hashed lines (`ssh-keyscan -H`), which name no host and which Kamal matches as it does plain ones,
+and keep them in a variable, never in a committed file. Hashing keeps the addresses out of the
+input only: Kamal's own output names each host it connects to, so an origin that must stay hidden
+also needs a firewall that admits only the proxy on its web ports.
+
 **Limits.**
 
 - Kamal reads the setting from `~/.ssh/config`. A configuration with `ssh: config: false`, or a

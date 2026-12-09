@@ -129,5 +129,20 @@ class ActionsTest < Minitest::Test
     ACTIONS.each_key { |name| assert_includes directories, "/#{name}", "Dependabot does not scan #{name}/action.yml" }
     assert_includes directories, "/"
     assert(config["updates"].any? { |u| u["package-ecosystem"] == "bundler" })
+
+    docker = config["updates"].select { |u| u["package-ecosystem"] == "docker" }.flat_map { |u| u["directories"] || [u["directory"]] }
+    dockerfiles.each_key { |dir| assert_includes docker, "/#{dir}", "Dependabot does not scan #{dir}/Dockerfile" }
+  end
+
+  def dockerfiles = Dir.glob("**/Dockerfile", base: ROOT).reject { |path| path.start_with?("vendor/") }.to_h { |path| [File.dirname(path), File.read(File.join(ROOT, path))] }
+
+  # Images are pinned by digest, which Dependabot bumps in the Dockerfiles. The integration
+  # accessory runs the app image's base from a Kamal file Dependabot does not read: it must name
+  # the very same reference, so a bump of the Dockerfile fails here until the accessory follows.
+  def test_integration_images_are_pinned_by_digest_and_the_accessory_follows_the_app_image
+    froms = dockerfiles.transform_values { |text| text.scan(/^FROM\s+(\S+)/).flatten }
+    froms.each { |dir, images| images.each { |image| assert_match(/\A[^@\s]+:[^@\s]+@sha256:\h{64}\z/, image, "#{dir}/Dockerfile") } }
+    accessory = File.read(File.join(ROOT, "test/integration/apps/app-a/etc/kamal/deploy.yml"))[/^accessories:.*?^[ \t]+image:[ \t]*(\S+)/m, 1]
+    assert_equal froms.fetch("test/integration/app").first, accessory
   end
 end

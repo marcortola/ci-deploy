@@ -145,6 +145,45 @@ module TestSupport
       "#{@bin}:#{rest}"
     end
   end
+
+  # A real OpenSSH server, started per connection through a ProxyCommand (`sshd -i`), so no port
+  # is opened: host-key checks run against it for real. Authentication then fails, which no test
+  # needs, since the host key is verified first.
+  class Sshd
+    attr_reader :known_hosts
+
+    def self.which(program)
+      ENV.fetch("PATH").split(":").map { |dir| File.join(dir, program) }.find { |path| File.executable?(path) } ||
+        raise("#{program} is not on PATH; run the suite in the devShell (nix develop)")
+    end
+
+    def self.keygen(path)
+      system("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", path, exception: true)
+      File.read("#{path}.pub").split.first(2).join(" ")
+    end
+
+    def initialize(dir)
+      FileUtils.mkdir_p(dir)
+      @host_key = File.join(dir, "sshd_host_key")
+      @public_key = self.class.keygen(@host_key)
+      @known_hosts = File.join(dir, "known_hosts")
+      File.write(@known_hosts, "")
+    end
+
+    # The server's key as "keytype base64-key", or another key that is not the server's.
+    def public_key = @public_key
+    def other_key = @other_key ||= self.class.keygen(File.join(File.dirname(@host_key), "other_key"))
+
+    def proxy_command = "#{self.class.which('sshd')} -i -f /dev/null -h #{@host_key} -o StrictModes=no"
+
+    # The body of an `ssh` stub: the real client reaching this server, reading only this server's
+    # known_hosts file and no ssh config; every other option is the caller's.
+    def ssh_stub
+      %(exec "#{self.class.which('ssh')}" -F /dev/null -o "UserKnownHostsFile=#{@known_hosts}" -o GlobalKnownHostsFile=/dev/null -o "ProxyCommand=#{proxy_command}" "$@")
+    end
+
+    def pin(*lines) = File.write(@known_hosts, lines.map { |line| "#{line}\n" }.join)
+  end
 end
 
 class Minitest::Test

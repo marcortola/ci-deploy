@@ -383,6 +383,25 @@ class CliTest < Minitest::Test
                    "REGISTRY_PASSWORD" => "pw", "SSH_USER" => "deploy" }, @gh.exported)
   end
 
+  # The setup action's first step: composite actions do not enforce required inputs, so the step
+  # itself fails on an empty or malformed value, naming the input, before anything is written.
+  def test_known_hosts_pins_the_keys_and_refuses_an_empty_or_malformed_input
+    home = File.join(tmpdir, "home")
+    line = "[192.0.2.10]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ"
+    { "" => "::error::The known-hosts input is required", "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" => "::error::known-hosts line 1" }.each do |value, error|
+      output, status = step("known-hosts", { known_hosts: value }, "HOME" => home)
+      assert_equal 1, status.exitstatus, value
+      assert_includes output, error
+      assert_includes output, "#migrating-from-v1-to-v2"
+      refute File.exist?(File.join(home, ".ssh")), value
+    end
+
+    output, status = step("known-hosts", { known_hosts: "#{line}\n" }, "HOME" => home)
+    assert status.success?, output
+    assert_equal "#{line}\n", File.read(File.join(home, ".ssh/known_hosts"))
+    assert_includes File.read(File.join(home, ".ssh/config")), "StrictHostKeyChecking yes"
+  end
+
   def test_terraform_outputs_failure_fails_the_step_without_exporting
     output, status = step("terraform-outputs", { outputs_map: "WEB_SERVER_IPS=web_server_ips", terraform_token: "t",
                                                 terraform_workspace: "ws-abc", terraform_address: "http://127.0.0.1:9" })

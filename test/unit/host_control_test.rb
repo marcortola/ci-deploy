@@ -23,8 +23,25 @@ class HostControlTest < Minitest::Test
   def test_runs_the_action_on_the_first_host_through_sudo
     output, status = control("--command", COMMAND, "pause")
     assert status.success?, output
-    assert_equal [["-p", "22", "-o", "StrictHostKeyChecking=accept-new", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+    assert_equal [["-p", "22", "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                    "deploy@192.0.2.10", "sudo -n #{COMMAND} pause"]], ssh_calls
+  end
+
+  # Against a real sshd: the pinned key connects (authentication then fails, after the host-key
+  # check), an unknown host or a different key is refused before anything runs.
+  def test_a_host_whose_key_is_not_pinned_is_refused
+    sshd = TestSupport::Sshd.new(File.join(tmpdir, "sshd"))
+    @stubs.add("ssh", sshd.ssh_stub)
+    {
+      [] => true,
+      ["192.0.2.10 #{sshd.other_key}"] => true,
+      ["192.0.2.10 #{sshd.public_key}"] => false
+    }.each do |pinned, refused|
+      sshd.pin(*pinned)
+      output, status = control("--command", COMMAND, "pause")
+      assert_equal 255, status.exitstatus, output
+      assert_equal refused, output.include?("Host key verification failed"), "#{pinned.inspect}: #{output}"
+    end
   end
 
   def test_space_separated_hosts_custom_variable_port_and_no_sudo

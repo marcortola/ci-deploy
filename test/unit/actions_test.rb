@@ -91,6 +91,23 @@ class ActionsTest < Minitest::Test
     steps("setup")[0...-1].each { |s| refute s["if"].to_s.match?(/always\(\)|failure\(\)/), "#{s['name']} runs after a failure" }
   end
 
+  # Composite actions do not enforce `required`, so the input's own step fails on an empty value;
+  # it runs first, so no later step can reach a host before the keys are pinned.
+  def test_setup_pins_the_host_keys_first
+    assert_equal true, ACTIONS.dig("setup", "inputs", "known-hosts", "required")
+    refute ACTIONS.dig("setup", "inputs", "known-hosts").key?("default"), "known-hosts must be given by every consumer"
+    first = steps("setup").first
+    assert_equal 'ruby "$GITHUB_ACTION_PATH/../bin/ci-deploy" known-hosts', first["run"]
+    assert_equal({ "CI_DEPLOY_IN_KNOWN_HOSTS" => "${{ inputs.known-hosts }}" }, first["env"])
+    assert_nil first["if"]
+  end
+
+  # Every SSH path checks host keys strictly; the trust-on-first-use option must not come back.
+  def test_no_ssh_path_accepts_a_new_host_key
+    output, status = Open3.capture2e("git", "-C", ROOT, "grep", "-n", "-i", "-e", "accept[-]new")
+    assert_equal 1, status.exitstatus, "git grep failed or found matches:\n#{output}"
+  end
+
   def test_deploy_and_operations_check_they_run_the_setup_revision
     assert_equal "${{ github.action_path }}/..", step("deploy", "deploy").dig("env", "CI_DEPLOY_ACTION_HOME")
     ops = steps("operations").find { |s| s["run"] }

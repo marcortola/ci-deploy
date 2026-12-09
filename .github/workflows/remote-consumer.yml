@@ -7,7 +7,8 @@ name: Remote consumption
 # Kamal is replaced by test/remote/kamal and the env push by test/remote/ci-deploy-push-env, which
 # record their calls, so the scenarios check the action wiring: one version, the env push right
 # before the deploy, outputs, rollback, cleanup and reporting after a failure, the re-raised
-# result, and setup reporting its own failure to a local stand-in for Rollbar.
+# result, the host keys pinned and checked strictly, and setup reporting its own failure (a
+# missing known-hosts input included) to a local stand-in for Rollbar.
 
 on:
   pull_request:
@@ -18,6 +19,14 @@ permissions:
 concurrency:
   group: remote-consumer-${{ github.ref }}
   cancel-in-progress: true
+
+# What a consumer passes as setup's known-hosts: the fixture's hosts, pinned to a throwaway key.
+# No scenario reaches them, so the key only has to be a well-formed one.
+env:
+  KNOWN_HOSTS: |
+    192.0.2.10 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ
+    192.0.2.11 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ
+    192.0.2.30 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ
 
 jobs:
   deploy:
@@ -37,6 +46,7 @@ jobs:
     steps:
       - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
+          known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
           vars: '{"WEB_SERVER_IPS":"192.0.2.10,192.0.2.11","DATABASE_SERVER_IPS":"192.0.2.30"}'
           secrets: '{"REGISTRY_PASSWORD":"first line\nsecond line"}'
@@ -49,6 +59,11 @@ jobs:
           kamal config -c etc/kamal/deploy.yml > "$RUNNER_TEMP/config.yml"
           grep -q '192.0.2.11' "$RUNNER_TEMP/config.yml"
           test "$(printf '%s' "$REGISTRY_PASSWORD" | wc -l)" -eq 1
+
+      - name: Check the host keys are pinned and checked strictly
+        run: |
+          grep -q '^192\.0\.2\.30 ssh-ed25519 ' ~/.ssh/known_hosts
+          ssh -G 192.0.2.10 | grep -qx 'stricthostkeychecking true'
 
       - name: Put the recording Kamal and env push first on PATH
         run: |
@@ -86,6 +101,7 @@ jobs:
     steps:
       - uses: marcortola/ci-deploy/setup@8f50e3b7e7774f6f1aae903a96eeb58fe6852363 # chore-kamal-2-10-1
         with:
+          known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
           vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30"}'
 
@@ -132,6 +148,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Fails in its first step, before anything is checked out or any host is reached.
+          - scenario: unpinned
+            project-directory: test/fixtures/consumer
+            outputs-map: ""
+            report-destination: staging
           # Fails in its first step after checkout, before Ruby is set up or anything is exported.
           - scenario: early
             project-directory: test/fixtures/missing
@@ -175,6 +196,7 @@ jobs:
         id: setup
         continue-on-error: true
         with:
+          known-hosts: ${{ matrix.scenario != 'unpinned' && env.KNOWN_HOSTS || '' }}
           project-directory: ${{ matrix.project-directory }}
           vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30"}'
           secrets: '{"ROLLBAR_SERVER_TOKEN":"remote-fake-token"}'

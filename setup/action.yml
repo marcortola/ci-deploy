@@ -1,8 +1,8 @@
 name: ci-deploy setup
 description: >-
-  Pins the SSH host keys every SSH connection of the job checks, checks out the component at the
-  workflow's commit, prepares Ruby and the locked Kamal bundle from this repository, loads the SSH
-  key, exports variables, secrets and Terraform outputs, and copies the Kamal secrets file. Run it before the deploy or operations action, pinned to the same SHA.
+  Checks out the component at the workflow's commit, prepares Ruby and the locked Kamal bundle
+  from this repository, pins the SSH host keys every SSH connection of the job checks, loads the
+  SSH key, exports variables, secrets and Terraform outputs, and copies the Kamal secrets file. Run it before the deploy or operations action, pinned to the same SHA.
   For the rest of the job it sets up Ruby 3.3, puts this revision's bin/ first on PATH and exports
   BUNDLE_GEMFILE (this revision's Gemfile), RUBYLIB (its lib/), CI_DEPLOY_HOME,
   CI_DEPLOY_HOOKS_LIB, CI_DEPLOY_PROJECT_DIR and CI_DEPLOY_CONFIG: later steps that run Ruby or
@@ -14,8 +14,9 @@ inputs:
   known-hosts:
     description: >-
       The SSH host keys of every host Kamal and the ci-deploy helpers reach, as known_hosts lines
-      (host keytype base64-key; [address]:port for a port other than 22), for example from
-      ssh-keyscan run once from a trusted network. Setup appends them to ~/.ssh/known_hosts and sets
+      (host keytype base64-key; [address]:port for a port other than 22; a host Kamal reaches by
+      name as name,address on one line, or hashed), for example from ssh-keyscan run once from a
+      trusted network. Setup appends them to ~/.ssh/known_hosts and sets
       StrictHostKeyChecking yes for every host in ~/.ssh/config, so a host whose key is missing or
       different is refused. Public, so not masked. Setup fails when it is empty or malformed.
     required: true
@@ -120,15 +121,6 @@ outputs:
 runs:
   using: composite
   steps:
-    # First, on the runner's own Ruby (standard library only), like the failure report below:
-    # composite actions do not enforce required inputs, so this step fails the job on a missing or
-    # malformed value before any other step runs, and nothing later reaches a host unpinned.
-    - name: Pin the SSH host keys
-      shell: bash
-      env:
-        CI_DEPLOY_IN_KNOWN_HOSTS: ${{ inputs.known-hosts }}
-      run: ruby "$GITHUB_ACTION_PATH/../bin/ci-deploy" known-hosts
-
     - name: Check out the repository
       if: inputs.checkout == 'true'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,6 +140,15 @@ runs:
       with:
         working-directory: ${{ github.action_path }}/..
         bundler-cache: true
+
+    # Composite actions do not enforce required inputs, so this step fails the job on a missing or
+    # malformed value. It runs before the SSH agent and every step that can reach a host: the
+    # steps above make no SSH connection (checkout uses HTTPS without persisted credentials).
+    - name: Pin the SSH host keys
+      shell: bash
+      env:
+        CI_DEPLOY_IN_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: ruby "$CI_DEPLOY_HOME/bin/ci-deploy" known-hosts
 
     - name: Load the SSH key
       if: inputs.ssh-private-key != ''

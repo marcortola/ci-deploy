@@ -2,7 +2,8 @@
 
 Status: Accepted, 2026-12-09.
 Implementation: setup's `known-hosts` input, `CiDeploy::KnownHosts` and the strict options of
-`bin/ci-deploy-host-control` and `bin/ci-deploy-reconcile-removed-roles`; released as v2.0.0.
+`bin/ci-deploy-host-control` and `bin/ci-deploy-reconcile-removed-roles`; not released when this
+record was written.
 
 ## Context
 
@@ -24,8 +25,10 @@ pinned host keys for automated SSH.
 
 1. **setup takes a required `known-hosts` input**: known_hosts lines, as `ssh-keyscan` prints them
    or Terraform outputs them. It is public data, passed as a variable and not masked.
-2. **It is pinned in setup's first step**, before checkout and before anything can reach a host:
-   `bin/ci-deploy known-hosts`, on the runner's own Ruby, appends the lines to
+2. **It is pinned before anything can reach a host**: right after Ruby setup and before the SSH
+   agent, since checkout (HTTPS, no persisted credentials), the paths step and Ruby setup make no
+   SSH connection. Running it after Ruby setup keeps v1's prerequisites: no Ruby of the runner's
+   own is needed for it. `bin/ci-deploy known-hosts` appends the lines to
    `~/.ssh/known_hosts` and prepends a `Host *` block with `StrictHostKeyChecking yes` to
    `~/.ssh/config`. net-ssh reads that file by default and turns the setting into
    `verify_host_key: :always`; OpenSSH reads it too. Prepending matters: in both, the first value
@@ -35,10 +38,21 @@ pinned host keys for automated SSH.
    entry (a `SHA256:` fingerprint, a bare key, a public key file, a truncated or mistyped key, a
    non-standard port without brackets), fails the step with an `::error::` that names the input,
    the line and the README's migration section. A composite action does not enforce
-   `required: true`, so the check is ci-deploy's own.
-4. **The helpers also pass `-o StrictHostKeyChecking=yes`**, so they stay strict when run by hand
+   `required: true`, so the check is ci-deploy's own. The step also refuses the lines Kamal's
+   known_hosts reader (SSHKit 1.25, `Netssh::KnownHostsKeys`) ignores, which would otherwise pass
+   setup and leave their host refused mid-deploy: `@cert-authority` and `@revoked` lines,
+   patterns (`*`, `?`, `!`; SSHKit matches names exactly) and key types outside net-ssh's
+   `SUPPORTED_TYPE`.
+4. **A host Kamal reaches by name is pinned under its name and address, on one line.** net-ssh
+   looks such a host up as `name,address` (`host_as_string`), and SSHKit returns a plain entry
+   only when every name of that list has it, comparing key objects that are equal only when
+   they come from the same line. So `web.example.com,192.0.2.10 ssh-ed25519 ...` is found, while
+   the name alone, or the name and the address on two lines, is not; a hashed line
+   (`ssh-keyscan -H`) matches on any one name. A host listed by address is looked up as that
+   address alone.
+5. **The helpers also pass `-o StrictHostKeyChecking=yes`**, so they stay strict when run by hand
    with a user configuration that says otherwise.
-5. **A major release.** Every consumer must add the input, so the change is v2.0.0 and has no
+6. **A major release.** Every consumer must add the input, so the change is v2.0.0 and has no
    compatibility switch.
 
 ## Alternatives considered
@@ -72,9 +86,12 @@ pinned host keys for automated SSH.
 ## Evidence and limits
 
 The net-ssh behaviour is read from the 7.3.6 gem's source (`Net::SSH::Config`,
-`Net::SSH::Verifiers`) and exercised against a real sshd: `test/unit/known_hosts_test.rb` starts
-`Net::SSH` with a home holding the written files, through a ProxyCommand that runs `sshd -i`, and
-gets `HostKeyUnknown` for a host not pinned and `HostKeyMismatch` for a different key. The
+`Net::SSH::Verifiers`) and the SSHKit lookup from the 1.25.1 gem's
+(`lib/sshkit/backends/netssh/known_hosts.rb`), and exercised: `test/unit/known_hosts_test.rb`
+connects through SSHKit's net-ssh backend with a home holding the written files, through a
+ProxyCommand that runs `sshd -i`, and gets `HostKeyUnknown` for a host not pinned and
+`HostKeyMismatch` for a different key; it also asks SSHKit's lookup for `name,address` against
+a written file, finding the one-line and hashed entries and not the name-only or two-line ones. The
 helpers' tests (`test/unit/host_control_test.rb`, `test/unit/reconcile_test.rb`) run real `ssh`
 against the same sshd and see "Host key verification failed". The integration suite pins its
 Docker-in-Docker servers through `bin/ci-deploy known-hosts`, deploys with them, then shows Kamal

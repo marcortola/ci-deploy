@@ -91,15 +91,20 @@ class ActionsTest < Minitest::Test
     steps("setup")[0...-1].each { |s| refute s["if"].to_s.match?(/always\(\)|failure\(\)/), "#{s['name']} runs after a failure" }
   end
 
-  # Composite actions do not enforce `required`, so the input's own step fails on an empty value;
-  # it runs first, so no later step can reach a host before the keys are pinned.
-  def test_setup_pins_the_host_keys_first
+  # Composite actions do not enforce `required`, so the input's own step fails on an empty value.
+  # It runs on the locked Ruby, after the only steps that make no SSH connection (checkout over
+  # HTTPS, the paths, Ruby setup) and before the SSH agent, so nothing reaches a host unpinned.
+  def test_setup_pins_the_host_keys_after_ruby_and_before_anything_can_reach_a_host
     assert_equal true, ACTIONS.dig("setup", "inputs", "known-hosts", "required")
     refute ACTIONS.dig("setup", "inputs", "known-hosts").key?("default"), "known-hosts must be given by every consumer"
-    first = steps("setup").first
-    assert_equal 'ruby "$GITHUB_ACTION_PATH/../bin/ci-deploy" known-hosts', first["run"]
-    assert_equal({ "CI_DEPLOY_IN_KNOWN_HOSTS" => "${{ inputs.known-hosts }}" }, first["env"])
-    assert_nil first["if"]
+    names = steps("setup").map { |s| s["name"] }
+    index = names.index("Pin the SSH host keys")
+    assert_equal ["Check out the repository", "Point the job at this revision's tooling", "Set up Ruby and the locked Kamal bundle"], names.first(index)
+    assert_equal "Load the SSH key", names[index + 1]
+    pin = steps("setup")[index]
+    assert_equal 'ruby "$CI_DEPLOY_HOME/bin/ci-deploy" known-hosts', pin["run"]
+    assert_equal({ "CI_DEPLOY_IN_KNOWN_HOSTS" => "${{ inputs.known-hosts }}" }, pin["env"])
+    assert_nil pin["if"]
   end
 
   # Every SSH path checks host keys strictly; the trust-on-first-use option must not come back.

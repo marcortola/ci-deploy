@@ -18,12 +18,12 @@ phases and their order stay in the component.
    variable and secret export, Terraform output lookup and secrets file copy. Remove the
    component's `Gemfile` entry for Kamal (or the `gem install kamal` step); the locked Kamal comes
    from this repository. The secrets file is copied to `.kamal/`; keep that copy git-ignored, or
-the working tree is dirty and the derived version carries an `_uncommitted_` suffix.
+   the working tree is dirty and the derived version carries an `_uncommitted_` suffix.
 
-Pass the known_hosts lines of every host the job reaches as `known-hosts` (required): setup
-pins them first and every SSH connection of the job refuses any other host key. The README's
-[Migrating from v1 to v2](../README.md#migrating-from-v1-to-v2) says what to put there and how
-to get it.
+   Pass the known_hosts lines of every host the job reaches as `known-hosts` (required): setup
+   pins them before the SSH key is loaded, and every SSH connection of the job refuses any other
+   host key. The README's [Migrating from v1 to v2](../README.md#migrating-from-v1-to-v2) says
+   what to put there and how to get it.
 
    In a deploy job, pass setup the same destination expression as the deploy step, as
    `report-destination` (and the deploy's `environment-name`, if it sets one, as

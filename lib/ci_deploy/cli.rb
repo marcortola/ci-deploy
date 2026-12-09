@@ -94,8 +94,8 @@ module CiDeploy
 
     def runner = Runner.new(out: @out, chdir: project_dir)
 
-    # The setup action's first step, on the runner's own Ruby: nothing reaches a host before the
-    # keys are pinned, and a missing or malformed input fails the job before anything else runs.
+    # The setup action's step before the SSH agent and every step that can reach a host: a missing
+    # or malformed input fails the job before anything connects. Standard library only.
     def known_hosts
       entries = KnownHosts.parse(input("KNOWN_HOSTS"))
       KnownHosts.new(home: @env.fetch("HOME", "").empty? ? Dir.home : @env.fetch("HOME")).write(entries)

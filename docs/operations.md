@@ -18,7 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: marcortola/ci-deploy/setup@<sha> # v2.0.0
-        with: { known-hosts: ${{ vars.KNOWN_HOSTS }}, ... }
+        with:
+          known-hosts: ${{ vars.KNOWN_HOSTS }}
+          # ...
       - uses: marcortola/ci-deploy/operations@<sha> # v2.0.0
         with:
           operation: ${{ inputs.operation }}

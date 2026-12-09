@@ -148,7 +148,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Fails in its first step, before anything is checked out or any host is reached.
+          # Fails at the host keys, after Ruby setup and before the SSH key or any export.
           - scenario: unpinned
             project-directory: test/fixtures/consumer
             outputs-map: ""

@@ -383,7 +383,7 @@ class CliTest < Minitest::Test
                    "REGISTRY_PASSWORD" => "pw", "SSH_USER" => "deploy" }, @gh.exported)
   end
 
-  # The setup action's first step: composite actions do not enforce required inputs, so the step
+  # The setup action's host-key step: composite actions do not enforce required inputs, so the step
   # itself fails on an empty or malformed value, naming the input, before anything is written.
   def test_known_hosts_pins_the_keys_and_refuses_an_empty_or_malformed_input
     home = File.join(tmpdir, "home")

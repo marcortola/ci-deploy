@@ -18,14 +18,19 @@ module CiDeploy
           StrictHostKeyChecking yes
 
     CONFIG
-    MARKER = /\A@(cert-authority|revoked)\z/
     BRACKETED = /\A\[[^\[\]]+\]:\d+\z/
-    KEY_TYPE = /\A[a-z0-9][a-z0-9@.-]*\z/
+    # The key types Kamal reads: SSHKit's known_hosts lookup skips a line whose type is not in
+    # Net::SSH::KnownHosts::SUPPORTED_TYPE (net-ssh 7.3 with the bundle's ed25519 gem). Listed here
+    # so the CLI needs no gem; test/unit/known_hosts_test.rb fails when the two lists differ.
+    KEY_TYPES = %w[ssh-rsa ssh-dss ecdsa-sha2-nistp256 ecdsa-sha2-nistp384 ecdsa-sha2-nistp521 ssh-ed25519].freeze
 
     Entry = Struct.new(:hosts, :type, :line, keyword_init: true)
 
-    # known_hosts lines: [marker] hosts keytype base64-key [comment]. Blank lines and # comments
-    # (ssh-keyscan prints its banner as one) are skipped; at least one entry is required.
+    # known_hosts lines: hosts keytype base64-key [comment]. Blank lines and # comments (ssh-keyscan
+    # prints its banner as one) are skipped; at least one entry is required. Only the lines Kamal
+    # reads are accepted: SSHKit's lookup (sshkit 1.25, Netssh::KnownHostsKeys) ignores marker
+    # lines and other key types and matches host names exactly, so such a line would pass here and
+    # leave its host refused mid-deploy.
     def self.parse(text)
       entries = text.to_s.lines.each_with_index.filter_map do |raw, index|
         line = raw.strip
@@ -39,21 +44,31 @@ module CiDeploy
     end
 
     def self.entry(line, number)
-      fields = line.split(/\s+/)
-      fields.shift if fields.first.match?(MARKER)
-      hosts, type, key = fields
-      problem = if key.nil?
+      hosts, type, key = line.split(/\s+/)
+      problem = if hosts.start_with?("@")
+                  "Kamal does not read #{hosts} lines; pin each host's own key"
+                elsif key.nil?
                   "it has fewer than three fields (host keytype base64-key)"
-                elsif !hosts.split(",").all? { |host| !host.start_with?("[") || host.match?(BRACKETED) }
-                  "a host in brackets must read [address]:port"
-                elsif !type.match?(KEY_TYPE)
-                  "#{type.inspect} is not a key type"
+                elsif (bad_host = hosts.split(",").filter_map { |host| host_problem(host) }.first)
+                  bad_host
+                elsif !KEY_TYPES.include?(type)
+                  "Kamal does not read #{type.inspect} keys, only #{KEY_TYPES.join(', ')}"
                 elsif !blob_of?(key, type)
                   "the key is not a base64 #{type} public key"
                 end
-      raise ArgumentError, "known-hosts line #{number} is not a known_hosts entry: #{problem}. A fingerprint (SHA256:...) pins nothing; #{HELP}" if problem
+      raise ArgumentError, "known-hosts line #{number} is not a known_hosts entry Kamal reads: #{problem}. A fingerprint (SHA256:...) pins nothing; #{HELP}" if problem
 
       Entry.new(hosts: hosts, type: type, line: line)
+    end
+
+    # An IPv6 address holds several colons and a hashed name (|1|salt|hash) none, so one colon
+    # outside brackets is a port.
+    def self.host_problem(host)
+      if host.match?(/[*?!]/)
+        "Kamal matches host names exactly, so the pattern #{host} pins nothing"
+      elsif host.start_with?("[") ? !host.match?(BRACKETED) : host.count(":") == 1
+        "a host on another port must read [address]:port"
+      end
     end
 
     # A public key decodes to length-prefixed fields, the first its own type name (RFC 4253,
@@ -74,7 +89,7 @@ module CiDeploy
     rescue ArgumentError
       false
     end
-    private_class_method :entry, :blob_of?
+    private_class_method :entry, :host_problem, :blob_of?
 
     def initialize(home:)
       @ssh_dir = File.join(home, ".ssh")

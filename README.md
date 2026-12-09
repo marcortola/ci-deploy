@@ -82,17 +82,25 @@ it, so a runner could not tell a server from an impostor at the same address. No
 `known-hosts` input is required, and every SSH connection of the job refuses a host whose key is
 not in it, or differs from it: Kamal's own (net-ssh), `ci-deploy-host-control`,
 `ci-deploy-reconcile-removed-roles`, and any other `ssh` that reads `~/.ssh/config`. Setup fails
-in its first step, before anything else runs, when the input is empty or a line is not a
-known_hosts entry.
+before it loads the SSH key or anything reaches a host, when the input is empty or a line is not
+a known_hosts entry Kamal reads.
 
 **What the input takes.** known_hosts lines, `host keytype base64-key`, one per host and key type,
 as many hosts as the job reaches: every server and accessory host, a jump host (`ssh.proxy`) and a
 remote builder. A host on a port other than 22 is written `[address]:port`, with the port Kamal
-connects to (`ssh.port`): `[192.0.2.10]:2222 ssh-ed25519 AAAA...`. The host is the name or address
-the configuration uses: an IP address when the hosts come from Terraform's IP outputs. Several
-hosts can share a line (`192.0.2.10,192.0.2.11 ssh-ed25519 AAAA...`). Blank lines and `#` comments
-are ignored; a fingerprint (`SHA256:...`) or a bare public key is refused, since it pins nothing.
-The value is public, so a repository or environment variable holds it, not a secret:
+connects to (`ssh.port`): `[192.0.2.10]:2222 ssh-ed25519 AAAA...`. A host the configuration lists
+by address (Terraform's IP outputs) is written as that address. A host Kamal reaches by name is
+looked up under the name and the address it resolved to, and Kamal's known_hosts reader (SSHKit)
+finds a plain line only when that one line names both: `web.example.com,192.0.2.10 ssh-ed25519
+AAAA...` (or `[web.example.com]:2222,[192.0.2.10]:2222` on another port). The name alone, or the
+name and the address on two lines, is not found and the host is refused; hashed lines, as
+`ssh-keyscan -H` prints them, match on the name alone. Several hosts can share a line
+(`192.0.2.10,192.0.2.11 ssh-ed25519 AAAA...`). Blank lines and `#` comments are ignored. Setup
+refuses a line that pins nothing or that Kamal ignores: a fingerprint (`SHA256:...`), a bare
+public key, a `@cert-authority` or `@revoked` line, a pattern (`*`, `?`, `!`), a port outside
+brackets and a key type other than `ssh-ed25519`, `ecdsa-sha2-nistp256`, `-nistp384`,
+`-nistp521`, `ssh-rsa` and `ssh-dss`. The value is public, so a repository or environment
+variable holds it, not a secret:
 
 ```yaml
 - uses: marcortola/ci-deploy/setup@<sha> # v2.0.0
@@ -105,7 +113,9 @@ The value is public, so a repository or environment variable holds it, not a sec
 - run `ssh-keyscan` once, from a network you trust, and check what it printed against the server
   itself before storing it: `ssh-keyscan -p 2222 192.0.2.10 192.0.2.11 > known_hosts`, then
   `ssh-keygen -lf known_hosts` here and `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the
-  server (or its provider's console) must show the same fingerprints; or
+  server (or its provider's console) must show the same fingerprints. `ssh-keyscan` prints one
+  name per line, so scan a host Kamal reaches by name with `-H`, or add its address to each of
+  its lines; or
 - take it from Terraform when the infrastructure knows the host keys (it generated them, or reads
   them back from the servers' cloud-init): publish them as a GitHub variable with the `github`
   provider's `github_actions_variable`, or read the output in an earlier step and pass that

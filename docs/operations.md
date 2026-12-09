@@ -17,9 +17,9 @@ jobs:
   operate:
     runs-on: ubuntu-latest
     steps:
-      - uses: marcortola/ci-deploy/setup@<sha> # v1.0.0
-        with: { ... }
-      - uses: marcortola/ci-deploy/operations@<sha> # v1.0.0
+      - uses: marcortola/ci-deploy/setup@<sha> # v2.0.0
+        with: { known-hosts: ${{ vars.KNOWN_HOSTS }}, ... }
+      - uses: marcortola/ci-deploy/operations@<sha> # v2.0.0
         with:
           operation: ${{ inputs.operation }}
           target: ${{ inputs.target }}
@@ -43,6 +43,9 @@ jobs:
 
 Guards:
 
+- **Only pinned hosts are reached.** Every host an operation connects to, through `hosts` or the
+  configuration, needs its key in setup's `known-hosts`; any other is refused (see the README's
+  [Migrating from v1 to v2](../README.md#migrating-from-v1-to-v2)).
 - **Container mode is never defaulted** for `app-exec` and `console` (see [hooks](hooks.md)).
 - **The proxy is never restarted or rebooted implicitly.** `proxy-restart` and `proxy-reboot` need
   `hosts`. Through `kamal` free arguments, `proxy reboot|restart|upgrade|stop|remove` and the

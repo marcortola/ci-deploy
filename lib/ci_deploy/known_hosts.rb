@@ -30,20 +30,20 @@ module CiDeploy
     # prints its banner as one) are skipped; at least one entry is required. Only the lines Kamal
     # reads are accepted: SSHKit's lookup (sshkit 1.25, Netssh::KnownHostsKeys) ignores marker
     # lines and other key types and matches host names exactly, so such a line would pass here and
-    # leave its host refused mid-deploy.
-    def self.parse(text)
+    # leave its host refused mid-deploy. source names where the lines come from in errors.
+    def self.parse(text, source: "known-hosts")
       entries = text.to_s.lines.each_with_index.filter_map do |raw, index|
         line = raw.strip
         next if line.empty? || line.start_with?("#")
 
-        entry(line, index + 1)
+        entry(line, index + 1, source)
       end
-      raise ArgumentError, "The known-hosts input is required: the known_hosts lines of every host Kamal and the ci-deploy helpers reach, for example from ssh-keyscan; #{HELP}" if entries.empty?
+      raise ArgumentError, "#{source} holds no known_hosts line: it must pin every host Kamal and the ci-deploy helpers reach, for example with lines from ssh-keyscan; #{HELP}" if entries.empty?
 
       entries
     end
 
-    def self.entry(line, number)
+    def self.entry(line, number, source)
       hosts, type, key = line.split(/\s+/)
       problem = if hosts.start_with?("@")
                   "Kamal does not read #{hosts} lines; pin each host's own key"
@@ -56,7 +56,7 @@ module CiDeploy
                 elsif !blob_of?(key, type)
                   "the key is not a base64 #{type} public key"
                 end
-      raise ArgumentError, "known-hosts line #{number} is not a known_hosts entry Kamal reads: #{problem}. A fingerprint (SHA256:...) pins nothing; #{HELP}" if problem
+      raise ArgumentError, "#{source} line #{number} is not a known_hosts entry Kamal reads: #{problem}. A fingerprint (SHA256:...) pins nothing; #{HELP}" if problem
 
       Entry.new(hosts: hosts, type: type, line: line)
     end

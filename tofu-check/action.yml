@@ -1,0 +1,59 @@
+name: ci-deploy tofu-check
+description: >-
+  Checks OpenTofu code without credentials or a backend: installs OpenTofu, runs
+  `tofu fmt -check -recursive` under path, then in every root `init -backend=false
+  -lockfile=readonly` (three attempts), `validate`, and `test` when the root has tests/. Roots are
+  the directories holding a backend.tf, or the roots input. Every failure is reported, then the
+  step fails listing them. Needs a checkout and no AWS environment: init skips the backend and
+  validate does not decrypt state, so encryption key providers are not called.
+
+inputs:
+  path:
+    description: Directory to check, relative to the workspace.
+    required: false
+    default: "."
+  roots:
+    description: >-
+      Root directories relative to path, one per line. Empty checks every directory under path
+      that holds a backend.tf.
+    required: false
+    default: ""
+  tofu-version:
+    description: OpenTofu version to install.
+    required: false
+    default: 1.13.11
+
+outputs:
+  failed:
+    description: Unformatted files and failed roots, one per line; empty when the check passed.
+    value: ${{ steps.check.outputs.failed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up OpenTofu
+      uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+      with:
+        tofu_version: ${{ inputs.tofu-version }}
+        tofu_wrapper: false
+
+    # Providers are shared across roots and runs; the lock files decide what is downloaded.
+    - name: Cache the provider plugins
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/tofu-plugin-cache
+        key: tofu-plugins-${{ runner.os }}-${{ inputs.tofu-version }}-${{ hashFiles(format('{0}/**/.terraform.lock.hcl', inputs.path)) }}
+        restore-keys: tofu-plugins-${{ runner.os }}-${{ inputs.tofu-version }}-
+
+    - id: check
+      name: Check formatting, validate and test the roots
+      shell: bash
+      env:
+        TOFU_CHECK_PATH: ${{ inputs.path }}
+        TOFU_CHECK_ROOTS: ${{ inputs.roots }}
+        TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/tofu-plugin-cache
+        TF_IN_AUTOMATION: "1"
+        TF_INPUT: "0"
+      run: |
+        cd "$GITHUB_WORKSPACE"
+        bash "$GITHUB_ACTION_PATH/../lib/sh/tofu-check.sh"

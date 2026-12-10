@@ -1,6 +1,6 @@
 # 0001 Shared deploy components
 
-Status: Accepted, 2026-10-08; amended 2026-10-08 (scope cut, see [Amendment](#amendment-2026-10-08-scope-cut)); amended 2026-10-09 (break-glass procedure documented, no launcher); amended 2026-10-10 (production branch to any destination, see [Amendment](#amendment-2026-10-10-production-branch-to-any-destination)); amended 2026-12-04 (Kamal 2.10.1, see [Amendment](#amendment-2026-12-04-kamal-2101)).
+Status: Accepted, 2026-10-08; amended 2026-10-08 (scope cut, see [Amendment](#amendment-2026-10-08-scope-cut)); amended 2026-10-09 (break-glass procedure documented, no launcher); amended 2026-10-10 (production branch to any destination, see [Amendment](#amendment-2026-10-10-production-branch-to-any-destination)); amended 2026-12-04 (Kamal 2.10.1, see [Amendment](#amendment-2026-12-04-kamal-2101)); amended 2026-12-10 (OpenTofu actions, superseded in part by [0004](0004-inventory-reader-and-opentofu-actions.md), see [Amendment](#amendment-2026-12-10-opentofu-actions)).
 Implementation: phase 1 (this repository); consumers migrated to v1.0.0 on 2026-10-09.
 
 ## Context
@@ -138,3 +138,9 @@ Approved by the user after marcortola/actual-budget's CI caught the bug below.
 - **Evidence limits.** This repository's only accessory test uses an absolute path; the
   named-volume behaviour rests on upstream's `volume args with docker named volume` test and the
   v2.10.0...v2.10.1 comparison.
+
+## Amendment 2026-12-10: OpenTofu actions
+
+[0004](0004-inventory-reader-and-opentofu-actions.md) supersedes the "No CI toolchain actions" cut
+of 2026-10-08 for two actions only: `tofu-check` and `inventory-publish`. The other deferred
+actions (`node`, `php`, `container`) stay out of this repository.

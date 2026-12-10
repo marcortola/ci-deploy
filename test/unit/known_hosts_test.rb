@@ -42,7 +42,7 @@ class KnownHostsTest < Minitest::Test
   def test_an_empty_input_or_one_that_pins_nothing_fails
     ["", " \n", "# only a comment\n"].each do |text|
       error = assert_raises(ArgumentError) { CiDeploy::KnownHosts.parse(text) }
-      assert_includes error.message, "known-hosts input is required", text.inspect
+      assert_includes error.message, "known-hosts holds no known_hosts line", text.inspect
     end
   end
 

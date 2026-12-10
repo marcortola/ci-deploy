@@ -1,4 +1,4 @@
-# Synthetic consumer configuration: every value is an example. Hosts come from Terraform outputs
+# Synthetic consumer configuration: every value is an example. Hosts come from inventory outputs
 # the setup action exports (see outputs.map), read with CiDeploy::Hosts so one host and several
 # hosts look the same.
 <% require "ci_deploy/hosts" %>

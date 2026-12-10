@@ -10,6 +10,8 @@ updates:
       - /operations
       - /dependabot-merge
       - /revision-check
+      - /tofu-check
+      - /inventory-publish
     schedule:
       interval: weekly
     # The remote-consumption workflow pins this repository's own action-code commit; the release

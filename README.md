@@ -70,7 +70,7 @@ Each action's `action.yml` documents its inputs and outputs. The guides:
 - [Dependabot](docs/dependabot.md): the consumer template.
 - [Reverting](docs/reverting.md): undoing an adoption or a bad release.
 - [Releasing](docs/releasing.md).
-- [Design records](docs/design-records/README.md).
+- [Design records](docs/decisions/README.md).
 
 ## OpenTofu
 

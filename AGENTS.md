@@ -3,7 +3,7 @@
 Shared GitHub Actions and helpers that deploy components with Kamal: `setup`, `deploy`,
 `operations`, `revision-check` and `dependabot-merge`, the OpenTofu check `tofu-check`, the
 scripts in `bin/`, the Ruby in `lib/` and the locked Kamal bundle. Consumers pin a release by
-commit SHA; the README is the usage reference, `docs/` the procedures, `docs/design-records/`
+commit SHA; the README is the usage reference, `docs/` the procedures, `docs/decisions/`
 the decisions.
 
 ## Checks
@@ -25,4 +25,4 @@ with the release as a comment.
 
 The repository follows the infrastructure hardening playbook 4.0.0
 (marcortola/boilerplates, `saas/infrastructure/docs/hardening-playbook.md`). SSH host keys are
-pinned, never trusted on first use ([0003](docs/design-records/0003-pin-ssh-host-keys.md)).
+pinned, never trusted on first use ([0003](docs/decisions/0003-pin-ssh-host-keys.md)).

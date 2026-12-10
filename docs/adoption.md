@@ -173,7 +173,7 @@ a setting; none is decided silently.
   pre-connect hook once more (with `KAMAL_COMMAND=app`, `KAMAL_SUBCOMMAND=boot_env`; not with
   `skip-hooks`), so that hook must tolerate running twice. A failed push stops the deploy as
   `env-push-failed` with nothing rolled back
-  ([design record 0002](design-records/0002-push-env-before-deploy.md)).
+  ([design record 0002](decisions/0002-push-env-before-deploy.md)).
 
 ## Running Kamal by hand (break-glass)
 

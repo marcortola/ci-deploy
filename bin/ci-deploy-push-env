@@ -14,7 +14,7 @@
 # It starts Kamal::Cli::App, not Kamal::Cli::Main with `app` first: Thor hands the options Main
 # parses to a subcommand only as class_options, so `--skip-hooks` would not reach Kamal's hook
 # check and the pre-connect hook would run anyway. Accessory env files are not uploaded. See
-# docs/design-records/0002-push-env-before-deploy.md, which also says when to remove this.
+# docs/decisions/0002-push-env-before-deploy.md, which also says when to remove this.
 #
 # Needs BUNDLE_GEMFILE (this revision's Gemfile), as the setup action exports it. Exits 64 on a
 # usage error and 1 when Kamal fails, with the error on stderr. It prints no secret value.

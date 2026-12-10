@@ -76,9 +76,10 @@ Each action's `action.yml` documents its inputs and outputs. The guides:
 
 **Deploy variables.** Each OpenTofu root writes the values deploys need from it, server addresses
 and `KNOWN_HOSTS`, as GitHub Actions variables of the deploying repository: environment variables
-where it has environments, repository variables otherwise. Setup exports them through
-`vars: ${{ toJSON(vars) }}` and pins `known-hosts: ${{ vars.KNOWN_HOSTS }}`, so a deploy job holds
-no infrastructure credential and reads no state. Write a list comma-separated; `CiDeploy::Hosts`
+where it has environments, repository variables otherwise; a job reads environment variables only
+when it declares that `environment:`. Setup exports them through `vars: ${{ toJSON(vars) }}` and
+pins `known-hosts: ${{ vars.KNOWN_HOSTS }}`, so a deploy job holds no infrastructure credential
+and reads no state. Write a list comma-separated; `CiDeploy::Hosts`
 reads any mix of commas and whitespace, and `CiDeploy::Hosts.first` takes the first host. A
 variable is public to the repository's workflows and lands in their logs, so a secret stays a
 GitHub secret, passed through `secrets`.
@@ -101,10 +102,12 @@ v4 reads no infrastructure output: setup's `outputs-map`, `terraform-token`, `te
 and `terraform-address` are gone, and each value a deploy used to look up arrives as a GitHub
 Actions variable the OpenTofu root writes. GitHub only warns about an input an action does not
 declare, so a setup step still passing them goes on without those values; a configuration that
-reads its hosts with `CiDeploy::Hosts` then fails naming the variable that holds none. A call
-site still on v1.x applies [Migrating from v1 to v2](#migrating-from-v1-to-v2) first:
-`known-hosts` is required. v3.0.0 is superseded by v4.0.0: a call site on it drops every input v4
-does not declare and passes `known-hosts`. To move:
+reads its hosts with `CiDeploy::Hosts` then fails naming the variable that holds none, but any
+other read of a mapped name gets an empty or stale value silently, so move every line before
+bumping. A call site still on v1.x applies [Migrating from v1 to v2](#migrating-from-v1-to-v2)
+first: `known-hosts` is required. v3.0.0 is superseded by v4.0.0: a call site on it drops every
+input v4 does not declare, passes `known-hosts`, removes `id-token: write` where only setup needed
+it, and removes every step using an action v4 no longer ships. To move:
 
 1. Have the root that produces each value an `outputs-map` line exported write it as a GitHub
    Actions variable under the line's name (`WEB_SERVER_IPS`), lists comma-separated. A line

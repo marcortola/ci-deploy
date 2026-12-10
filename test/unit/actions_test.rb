@@ -128,6 +128,14 @@ class ActionsTest < Minitest::Test
     assert_equal "", ACTIONS.dig("operations", "inputs", "container-mode", "default")
   end
 
+  # No action takes cloud keys: deploys read their values from GitHub variables, and tofu-check
+  # runs without credentials.
+  def test_no_action_takes_an_access_key
+    ACTIONS.each do |name, action|
+      (action["inputs"] || {}).each_key { |input| refute_match(/access-key|secret-key|session-token/, input, "#{name} takes #{input}") }
+    end
+  end
+
   def test_dependabot_covers_every_action_directory
     config = YAML.safe_load_file(File.join(ROOT, ".github/dependabot.yml"))
     directories = config["updates"].select { |u| u["package-ecosystem"] == "github-actions" }.flat_map { |u| u["directories"] || [u["directory"]] }

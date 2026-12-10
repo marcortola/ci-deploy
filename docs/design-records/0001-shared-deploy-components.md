@@ -150,3 +150,5 @@ actions (`node`, `php`, `container`) stay out of this repository.
 [0004's amendment](0004-inventory-reader-and-opentofu-actions.md#amendment-2026-12-10-inventory-superseded-by-root-managed-github-actions-variables)
 removes `inventory-publish` (v4.0.0); `tofu-check` is the one CI toolchain action in this
 repository.
+
+Approved by the user.

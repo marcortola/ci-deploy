@@ -115,7 +115,7 @@ the role assumption and the object read are covered by stubs and by
 
 ## Amendment 2026-12-10: inventory superseded by root-managed GitHub Actions variables
 
-Marc's decision, 2026-12-10: the infrastructure is applied from his own terminal, with state in
+Approved by the user, 2026-12-10: the infrastructure is applied from his own terminal, with state in
 Cloudflare R2, and has no AWS account for its state, no GitHub OIDC role and no apply in CI. With
 no CI apply job, the objection to publishing the outputs as GitHub variables (a write token in
 that job) no longer holds, and nothing is left to host or read an S3 inventory.
@@ -131,7 +131,13 @@ that job) no longer holds, and nothing is left to host or read an S3 inventory.
 - **v4.0.0 removes the inventory**: `CiDeploy::Inventory`, the `inventory-inputs`,
   `inventory-fetch` and `inventory-outputs` commands, setup's inventory inputs and steps,
   `known-hosts-output`, `outputs-map` and `inventory-publish`, with their tests and fixtures.
-  v3.0.0, the only release that carried them, is superseded and should not be adopted.
+  v3.0.0, the only release that carried the inventory, is superseded and should not be adopted.
 - The consequences on OIDC permissions, the reader role and sensitive outputs no longer apply. A
   value a deploy needs secret stays an environment secret, never a variable, since setup prints
   what it exports.
+- **Alternative rejected: keep the inventory on R2** with a static read token per app repository.
+  It keeps a reader, a token per repository and a publish step for values a root can write as
+  variables directly.
+- **Evidence limits:** root-written environment variables reaching setup through
+  `toJSON(vars)` are tested only with literal JSON in the remote consumer; the first root-managed
+  deploy (calcuonline) is the end-to-end proof.

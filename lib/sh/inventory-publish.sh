@@ -5,9 +5,10 @@
 # (README, "The inventory"; test/fixtures/inventory/inventory.json is the shared fixture).
 #
 # The raw `tofu output -json` holds the sensitive outputs' values: it goes straight into jq and is
-# never printed or written to a file, nor set as a step output (the unwrapped binary runs). Only the filtered map is written, under RUNNER_TEMP, and
-# removed on exit. The only check is the shape of each line of a known_hosts output (an output
-# named known_hosts or ending in _known_hosts); errors name the output and the line, never a value.
+# never printed or written to a file, nor set as a step output (the unwrapped binary runs). Only
+# the filtered map is written, under RUNNER_TEMP, and removed on exit. The only check is the shape
+# of each line of a known_hosts output (an output named known_hosts or ending in _known_hosts);
+# errors name the output and the line, never a value.
 #
 # Env in:
 #   INVENTORY_ROOT    the root's directory, initialised (after its apply)
@@ -27,8 +28,10 @@ done
 [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || fail "RUNNER_TEMP is not a directory"
 [ -d "$INVENTORY_ROOT" ] || fail "$INVENTORY_ROOT is not a directory"
 # opentofu/setup-opentofu's default wrapper renames the binary to tofu-bin and sets each call's
-# stdout as a step output, which a debug re-run logs: the raw outputs go to the binary itself.
-tofu_bin=$(command -v tofu-bin || command -v tofu) || fail "tofu is not on PATH"
+# stdout as a step output, which a debug re-run logs: the raw outputs go to the binary itself,
+# the tofu-bin beside the tofu on PATH.
+tofu_bin=$(command -v tofu) || fail "tofu is not on PATH"
+if [ -x "${tofu_bin%/*}/tofu-bin" ]; then tofu_bin=${tofu_bin%/*}/tofu-bin; fi
 for tool in jq aws; do
     command -v "$tool" >/dev/null || fail "$tool is not on PATH"
 done

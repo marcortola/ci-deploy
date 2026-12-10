@@ -119,10 +119,10 @@ A value in the inventory is readable by every deploy job of the environment and 
 published.
 
 **Reading.** Setup reads the inventory only when `outputs-map` or `known-hosts-output` is set. It
-assumes `inventory-role-arn` through GitHub OIDC, so the job's permissions need `id-token: write`
-beside every scope the job already uses, and fetches `s3://inventory-bucket/inventory-key` with the runner's AWS
-CLI. Each of the three defaults from a variable in `vars`: `INVENTORY_ROLE_ARN`,
-`INVENTORY_BUCKET` and `INVENTORY_KEY`; an explicit input wins. Setting them as environment
+assumes `inventory-role-arn` through GitHub OIDC, so the job's permissions need
+`id-token: write` beside every scope the job already uses, and fetches
+`s3://inventory-bucket/inventory-key` with the runner's AWS CLI. Each of the three defaults from a
+variable in `vars`: `INVENTORY_ROLE_ARN`, `INVENTORY_BUCKET` and `INVENTORY_KEY`; an explicit input wins. Setting them as environment
 variables of each GitHub environment points staging and production at their own objects with the
 same workflow. `aws-region` (default `eu-central-1`) is an input only: an `AWS_*` variable in
 `vars` would reach every later step. The session's credentials reach the fetch step alone, never

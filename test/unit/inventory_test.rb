@@ -25,8 +25,8 @@ class InventoryTest < Minitest::Test
   end
 
   def test_resolves_the_published_fixture_with_both_suffixes
-    values = inventory.resolve(map("WEB=web_server_ips\nDB=database_server_ips[0]\nDBS=database_server_ips\nPORT=database_port\nWORKERS=worker_server_ips?\nCACHE=cache_ips?"))
-    assert_equal({ "WEB" => "192.0.2.10,192.0.2.11", "DB" => "192.0.2.30", "DBS" => "192.0.2.30", "PORT" => "5432", "WORKERS" => "", "CACHE" => "" }, values)
+    values = inventory.resolve(map("WEB=web_server_ips\nFIRST=web_server_ips[0]\nDB=database_server_ips[0]\nDBS=database_server_ips\nPORT=database_port\nWORKERS=worker_server_ips?\nCACHE=cache_ips?"))
+    assert_equal({ "WEB" => "192.0.2.10,192.0.2.11", "FIRST" => "192.0.2.10", "DB" => "192.0.2.30", "DBS" => "192.0.2.30", "PORT" => "5432", "WORKERS" => "", "CACHE" => "" }, values)
   end
 
   def test_a_missing_or_empty_output_is_an_error_naming_it_and_the_object

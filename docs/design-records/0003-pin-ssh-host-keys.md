@@ -1,7 +1,9 @@
 # 0003 Pin SSH host keys
 
 Status: Accepted, 2026-12-09; amended 2026-12-10 (host keys from the inventory, see
-[Amendment](#amendment-2026-12-10-host-keys-from-the-inventory)).
+[Amendment](#amendment-2026-12-10-host-keys-from-the-inventory));
+amended 2026-12-10 (inventory withdrawn, `known-hosts` required again, see
+[Amendment](#amendment-2026-12-10-inventory-withdrawn)).
 Implementation: setup's `known-hosts` input, `CiDeploy::KnownHosts` and the strict options of
 `bin/ci-deploy-host-control` and `bin/ci-deploy-reconcile-removed-roles`; not released when this
 record was written.
@@ -119,3 +121,11 @@ inventory output holding the known_hosts lines, as an alternative to `known-host
   reader role and fetches the inventory after Ruby setup, then pins the keys, still before the SSH
   agent and every step that can reach a host. The added steps reach only AWS over HTTPS, so the
   reasoning of decision 2 holds: nothing connects to a host before the keys are pinned.
+
+## Amendment 2026-12-10: inventory withdrawn
+
+[0004's amendment](0004-inventory-reader-and-opentofu-actions.md#amendment-2026-12-10-inventory-superseded-by-root-managed-github-actions-variables)
+withdraws the inventory (Marc's decision; v4.0.0 removes it), and with it the previous amendment:
+`known-hosts-output` is gone, `known-hosts` is required again as decision 1 states, and the pin
+runs right after Ruby setup as decision 2 states. The infrastructure roots write the known_hosts
+lines as the `KNOWN_HOSTS` GitHub Actions variable, which a caller passes as `known-hosts`.

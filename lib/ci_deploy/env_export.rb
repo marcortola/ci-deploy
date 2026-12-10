@@ -26,7 +26,7 @@ module CiDeploy
       exported = []
       skipped = []
       { vars: vars_json, secrets: secrets_json }.each do |kind, json|
-        self.class.parse(json, kind).each do |name, value|
+        parse(json, kind).each do |name, value|
           if !name.match?(VALID_NAME) || name.match?(PROTECTED)
             skipped << name
             next if kind == :secrets && name.match?(AUTOMATIC)
@@ -44,8 +44,9 @@ module CiDeploy
       Result.new(exported: exported.uniq, skipped: skipped)
     end
 
-    # The object toJSON(vars) or toJSON(secrets) produces, without null values; empty is {}.
-    def self.parse(json, kind)
+    private
+
+    def parse(json, kind)
       return {} if json.nil? || json.strip.empty?
 
       data = JSON.parse(json)

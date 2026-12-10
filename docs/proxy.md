@@ -25,7 +25,7 @@ can carry its own `image_version` boot setting, which `proxy-details` shows.
 2. **Reboot explicitly**, from one component that deploys to the host, with Kamal 2.10:
 
    ```yaml
-   - uses: marcortola/ci-deploy/operations@<sha> # v3.0.0
+   - uses: marcortola/ci-deploy/operations@<sha> # v4.0.0
      with:
        operation: proxy-reboot
        hosts: 192.0.2.10        # or `all` for every host of this configuration

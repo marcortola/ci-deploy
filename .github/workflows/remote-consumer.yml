@@ -8,10 +8,8 @@ name: Remote consumption
 # record their calls, so the scenarios check the action wiring: one version, the env push right
 # before the deploy, outputs, rollback, cleanup and reporting after a failure, the re-raised
 # result, the host keys pinned and checked strictly, and setup reporting its own failure (a
-# missing known-hosts input included) to a local stand-in for Rollbar. Every setup passes the
-# inventory variables without outputs-map or known-hosts-output, so no reader runs: this workflow
-# has no id-token: write, and the late scenario fails on exactly that. tofu-check runs the real
-# OpenTofu on test/fixtures/tofu-check; inventory-publish runs with test/remote/inventory.
+# missing known-hosts input included) to a local stand-in for Rollbar. tofu-check runs the real
+# OpenTofu on test/fixtures/tofu-check.
 
 on:
   pull_request:
@@ -51,7 +49,7 @@ jobs:
         with:
           known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
-          vars: '{"WEB_SERVER_IPS":"192.0.2.10,192.0.2.11","DATABASE_SERVER_IPS":"192.0.2.30","INVENTORY_ROLE_ARN":"arn:aws:iam::123456789012:role/example-inventory-reader","INVENTORY_BUCKET":"example-inventory","INVENTORY_KEY":"inventory/production.json"}'
+          vars: '{"WEB_SERVER_IPS":"192.0.2.10,192.0.2.11","DATABASE_SERVER_IPS":"192.0.2.30"}'
           secrets: '{"REGISTRY_PASSWORD":"first line\nsecond line"}'
 
       - name: Render the configuration with the locked Kamal
@@ -106,7 +104,7 @@ jobs:
         with:
           known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
-          vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30","INVENTORY_ROLE_ARN":"arn:aws:iam::123456789012:role/example-inventory-reader","INVENTORY_BUCKET":"example-inventory","INVENTORY_KEY":"inventory/production.json"}'
+          vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30"}'
 
       - name: Put the recording Kamal and env push first on PATH
         run: |
@@ -151,27 +149,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Fails resolving the inventory inputs, whose first check needs known-hosts or
-          # known-hosts-output: after Ruby setup, before the SSH key or any export.
+          # Fails at the host keys, after Ruby setup and before the SSH key or any export.
           - scenario: unpinned
             project-directory: test/fixtures/consumer
-            outputs-map: ""
+            secrets-file: etc/kamal/secrets-common
             report-destination: staging
           # Fails in its first step after checkout, before Ruby is set up or anything is exported.
           - scenario: early
             project-directory: test/fixtures/missing
-            outputs-map: ""
+            secrets-file: etc/kamal/secrets-common
             report-destination: staging
-          # Fails resolving the inventory inputs: the vars resolve the role, bucket and key, but the
-          # job has no id-token: write, so it cannot request the OIDC token. After Ruby, before the
-          # credentials step or any export.
+          # Fails at its last step, copying a secrets file the fixture lacks: after Ruby, the host
+          # keys and every export.
           - scenario: late
             project-directory: test/fixtures/consumer
-            outputs-map: WEB_SERVER_IPS=web_server_ips
+            secrets-file: etc/kamal/missing-secrets
             report-destination: staging
           - scenario: silent
             project-directory: test/fixtures/missing
-            outputs-map: ""
+            secrets-file: etc/kamal/secrets-common
             report-destination: ""
     steps:
       # A local stand-in for Rollbar that records each request, one JSON line each.
@@ -204,9 +200,9 @@ jobs:
         with:
           known-hosts: ${{ matrix.scenario != 'unpinned' && env.KNOWN_HOSTS || '' }}
           project-directory: ${{ matrix.project-directory }}
-          vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30","INVENTORY_ROLE_ARN":"arn:aws:iam::123456789012:role/example-inventory-reader","INVENTORY_BUCKET":"example-inventory","INVENTORY_KEY":"inventory/production.json"}'
+          vars: '{"WEB_SERVER_IPS":"192.0.2.10","DATABASE_SERVER_IPS":"192.0.2.30"}'
           secrets: '{"ROLLBAR_SERVER_TOKEN":"remote-fake-token"}'
-          outputs-map: ${{ matrix.outputs-map }}
+          secrets-file: ${{ matrix.secrets-file }}
           report-destination: ${{ matrix.report-destination }}
 
       - name: Check the report
@@ -259,86 +255,6 @@ jobs:
           printf '%s\n' "$FAILED" | grep -qx 'test/fixtures/tofu-check/fail/formatting/main.tf'
           printf '%s\n' "$FAILED" | grep -qx 'test/fixtures/tofu-check/fail/invalid'
           test "$(printf '%s\n' "$FAILED" | wc -l)" -eq 2
-
-  # inventory-publish against a recording tofu and aws (test/remote/inventory): the published map
-  # must be the reader's fixture, with the sensitive output dropped.
-  inventory-publish:
-    name: Inventory publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Put the recording tofu and aws first on PATH
-        run: |
-          echo "$GITHUB_WORKSPACE/test/remote/inventory" >> "$GITHUB_PATH"
-          echo "FAKE_AWS_UPLOAD=$RUNNER_TEMP/uploaded.json" >> "$GITHUB_ENV"
-
-      - uses: marcortola/ci-deploy/inventory-publish@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
-        with:
-          root: test/fixtures/tofu-check/pass/app
-          bucket: example-inventory
-          key: inventory/production.json
-
-      - name: Check the published inventory
-        run: |
-          jq -e --slurpfile expected test/fixtures/inventory/inventory.json '. == $expected[0]' "$FAKE_AWS_UPLOAD"
-          jq -e 'has("database_password") | not' "$FAKE_AWS_UPLOAD"
-          test -z "$(find "$RUNNER_TEMP" -maxdepth 1 -name 'inventory-publish.*')"
-
-  # inventory-publish against the real OpenTofu, installed with setup-opentofu's default wrapper,
-  # which sets every tofu call's stdout as the calling step's output (a debug re-run logs it). The
-  # pinned action must publish the reader's fixture from a real `tofu output -json`; the
-  # checkout's script, run as a top-level step so its outputs are visible here, must set none.
-  inventory-publish-wrapped:
-    name: Inventory publish (OpenTofu wrapper)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
-        with:
-          tofu_version: 1.13.11
-
-      - name: Apply the fixture root and put the recording aws first on PATH
-        run: |
-          command -v tofu-bin
-          tofu -chdir=test/fixtures/inventory/root init -input=false
-          tofu -chdir=test/fixtures/inventory/root apply -auto-approve -input=false
-          mkdir "$RUNNER_TEMP/aws-stub"
-          cp test/remote/inventory/aws "$RUNNER_TEMP/aws-stub/aws"
-          echo "$RUNNER_TEMP/aws-stub" >> "$GITHUB_PATH"
-          echo "FAKE_AWS_UPLOAD=$RUNNER_TEMP/uploaded.json" >> "$GITHUB_ENV"
-
-      - uses: marcortola/ci-deploy/inventory-publish@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
-        with:
-          root: test/fixtures/inventory/root
-          bucket: example-inventory
-          key: inventory/production.json
-
-      - name: Check the published inventory
-        run: |
-          jq -e --slurpfile expected test/fixtures/inventory/inventory.json '. == $expected[0]' "$FAKE_AWS_UPLOAD"
-          if grep -q fixture-sensitive-value-never-published "$FAKE_AWS_UPLOAD"; then exit 1; fi
-
-      - name: Publish with the checkout's script
-        id: direct
-        env:
-          INVENTORY_ROOT: test/fixtures/inventory/root
-          INVENTORY_BUCKET: example-inventory
-          INVENTORY_KEY: inventory/production.json
-        run: bash lib/sh/inventory-publish.sh
-
-      - name: Check no tofu output became a step output
-        env:
-          STDOUT: ${{ steps.direct.outputs.stdout }}
-          EXITCODE: ${{ steps.direct.outputs.exitcode }}
-        run: test -z "$STDOUT$EXITCODE"
 
   revision-check:
     name: Revision check

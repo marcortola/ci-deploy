@@ -3,7 +3,7 @@
 module CiDeploy
   # Reads host lists from the environment while Kamal renders a deploy configuration.
   #
-  # The setup action writes every list output of the inventory as one comma-separated value. Older
+  # The infrastructure roots write every host list variable as one comma-separated value. Older
   # consumers joined them with spaces, and a value pasted by hand may carry newlines, so any mix
   # of commas and whitespace separates hosts here. One host and several hosts read the same way:
   #
@@ -22,7 +22,7 @@ module CiDeploy
     def list(name, required: true, env: ENV)
       hosts = parse(env.fetch(name, ""))
       if hosts.empty? && required
-        raise MissingHosts, "#{name} holds no host. Map it to an inventory output in the setup action (outputs-map) or set it through vars."
+        raise MissingHosts, "#{name} holds no host. Pass it to the setup action through vars."
       end
 
       hosts

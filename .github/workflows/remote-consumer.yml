@@ -45,7 +45,7 @@ jobs:
           - scenario: build-failure
             fail: build
     steps:
-      - uses: marcortola/ci-deploy/setup@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/setup@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
@@ -71,7 +71,7 @@ jobs:
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/deploy@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/deploy@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         id: deploy
         continue-on-error: true
         env:
@@ -100,7 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: marcortola/ci-deploy/setup@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/setup@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           known-hosts: ${{ env.KNOWN_HOSTS }}
           project-directory: test/fixtures/consumer
@@ -111,20 +111,20 @@ jobs:
           echo "$GITHUB_WORKSPACE/test/remote" >> "$GITHUB_PATH"
           echo "FAKE_KAMAL_LOG=$RUNNER_TEMP/kamal.log" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/operations@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/operations@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           operation: kamal
           args: app exec --reuse "echo 'semi;colon' $(id -u) | wc -c"
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/operations@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         id: untargeted
         continue-on-error: true
         with:
           operation: proxy-reboot
           destination: staging
 
-      - uses: marcortola/ci-deploy/operations@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/operations@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           operation: proxy-reboot
           hosts: 192.0.2.10
@@ -194,7 +194,7 @@ jobs:
           (exec 3<>/dev/tcp/127.0.0.1/18765)
           echo "CI_DEPLOY_ROLLBAR_ENDPOINT=http://127.0.0.1:18765" >> "$GITHUB_ENV"
 
-      - uses: marcortola/ci-deploy/setup@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/setup@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         id: setup
         continue-on-error: true
         with:
@@ -235,11 +235,11 @@ jobs:
       - name: Check that no AWS environment is set
         run: if env | grep -q '^AWS_'; then echo '::error::an AWS variable is set'; exit 1; fi
 
-      - uses: marcortola/ci-deploy/tofu-check@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/tofu-check@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           path: test/fixtures/tofu-check/pass
 
-      - uses: marcortola/ci-deploy/tofu-check@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/tofu-check@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         id: failing
         continue-on-error: true
         with:
@@ -267,6 +267,6 @@ jobs:
 
       # This repository's own docs and tests reference it, so the check runs on a synthetic
       # consumer pinned to the same commit.
-      - uses: marcortola/ci-deploy/revision-check@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/revision-check@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           component: test/fixtures/revision-consumer

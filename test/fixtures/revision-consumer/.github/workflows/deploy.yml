@@ -10,9 +10,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: marcortola/ci-deploy/setup@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/setup@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           known-hosts: ${{ vars.KNOWN_HOSTS }}
-      - uses: marcortola/ci-deploy/deploy@022e566cce8cb82be65091ec74a4a601bb567971 # feat-inventory-reader
+      - uses: marcortola/ci-deploy/deploy@fed182bd3a9d8e266aa82065e4b5f989deb45ae4 # v4.0.0
         with:
           rollback: auto

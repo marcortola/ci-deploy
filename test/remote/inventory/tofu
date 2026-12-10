@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stand-in for tofu in the remote-consumption workflow's inventory-publish job: `output -json`
+# prints the shared fixture, sensitive output included, as the real tofu would.
+set -eu
+case "$*" in
+    *"output -json"*) cat "$GITHUB_WORKSPACE/test/fixtures/inventory/tofu-output.json" ;;
+    *) echo "unexpected tofu call: $*" >&2; exit 2 ;;
+esac

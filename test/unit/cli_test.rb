@@ -7,6 +7,10 @@ require "socket"
 # the GitHub files and the environment.
 class CliTest < Minitest::Test
   SHA = "0123456789abcdef0123456789abcdef01234567"
+  INVENTORY_VARS = { "INVENTORY_ROLE_ARN" => "arn:aws:iam::123456789012:role/example-reader", "INVENTORY_BUCKET" => "example-inventory",
+                     "INVENTORY_KEY" => "inventory/production.json" }.freeze
+  OIDC = { "ACTIONS_ID_TOKEN_REQUEST_URL" => "https://token.example", "ACTIONS_ID_TOKEN_REQUEST_TOKEN" => "example-request-token" }.freeze
+  HOST_KEY_BLOB = "AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ"
 
   def setup
     @gh = TestSupport::GithubFiles.new
@@ -385,10 +389,10 @@ class CliTest < Minitest::Test
 
   # The setup action's host-key step: composite actions do not enforce required inputs, so the step
   # itself fails on an empty or malformed value, naming the input, before anything is written.
-  def test_known_hosts_pins_the_keys_and_refuses_an_empty_or_malformed_input
+  def test_known_hosts_pins_the_keys_and_refuses_a_missing_or_malformed_input
     home = File.join(tmpdir, "home")
     line = "[192.0.2.10]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ"
-    { "" => "::error::The known-hosts input is required", "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" => "::error::known-hosts line 1" }.each do |value, error|
+    { "" => "::error::setup needs the SSH host keys", "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" => "::error::known-hosts line 1" }.each do |value, error|
       output, status = step("known-hosts", { known_hosts: value }, "HOME" => home)
       assert_equal 1, status.exitstatus, value
       assert_includes output, error
@@ -402,12 +406,109 @@ class CliTest < Minitest::Test
     assert_includes File.read(File.join(home, ".ssh/config")), "StrictHostKeyChecking yes"
   end
 
-  def test_terraform_outputs_failure_fails_the_step_without_exporting
-    output, status = step("terraform-outputs", { outputs_map: "WEB_SERVER_IPS=web_server_ips", terraform_token: "t",
-                                                terraform_workspace: "ws-abc", terraform_address: "http://127.0.0.1:9" })
-    refute status.success?
-    assert_includes output, "could not be reached"
+  # The setup action's inventory steps, in order: inventory-inputs decides whether anything is
+  # read and resolves the role, bucket and key; inventory-fetch runs with the session in its own
+  # environment (a stub aws here); known-hosts and inventory-outputs read the fetched file.
+  def inventory_inputs(inputs, env = OIDC)
+    step("inventory-inputs", { known_hosts: "192.0.2.10 ssh-ed25519 #{HOST_KEY_BLOB}", vars: JSON.generate(INVENTORY_VARS) }.merge(inputs), env)
+  end
+
+  def fetch_inventory(aws_body)
+    @stubs.add("aws", aws_body)
+    @temp = File.join(tmpdir, "runner-temp")
+    FileUtils.mkdir_p(@temp)
+    step("inventory-fetch", { inventory_bucket: "example-inventory", inventory_key: "inventory/production.json" },
+         "RUNNER_TEMP" => @temp, "AWS_ACCESS_KEY_ID" => "ASIAEXAMPLE", "AWS_SECRET_ACCESS_KEY" => "example-secret",
+         "AWS_SESSION_TOKEN" => "example-session")
+  end
+
+  def test_inventory_inputs_resolve_from_vars_and_an_explicit_input_overrides_them
+    output, status = inventory_inputs(outputs_map: "WEB_SERVER_IPS=web_server_ips")
+    assert status.success?, output
+    assert_equal({ "role-arn" => INVENTORY_VARS["INVENTORY_ROLE_ARN"], "bucket" => "example-inventory", "key" => "inventory/production.json",
+                   "read" => "true" }, @gh.outputs)
+
+    output, status = inventory_inputs(outputs_map: "WEB_SERVER_IPS=web_server_ips", inventory_key: "inventory/staging.json",
+                                      inventory_bucket: "example-other-inventory")
+    assert status.success?, output
+    assert_equal "inventory/staging.json", @gh.outputs["key"]
+    assert_equal "example-other-inventory", @gh.outputs["bucket"]
+    assert_empty @gh.exported, "nothing reaches the job's environment"
+  end
+
+  # Every inventory variable resolves from vars, yet nothing asks for the inventory: no reader runs,
+  # and a job without id-token: write (no OIDC request variables here) is unaffected.
+  def test_inventory_inputs_read_nothing_without_an_outputs_map_or_known_hosts_output
+    output, status = inventory_inputs({ vars: JSON.generate(INVENTORY_VARS), outputs_map: "", known_hosts_output: "" }, {})
+    assert status.success?, output
+    assert_equal({ "read" => "false" }, @gh.outputs)
+  end
+
+  def test_inventory_inputs_fail_naming_an_unresolved_variable
+    output, status = inventory_inputs(outputs_map: "WEB_SERVER_IPS=web_server_ips", vars: JSON.generate(INVENTORY_VARS.except("INVENTORY_KEY")))
+    assert_equal 1, status.exitstatus
+    assert_includes output, "::error::"
+    assert_includes output, "INVENTORY_KEY is not set"
+    refute_includes @gh.outputs.keys, "read"
+  end
+
+  def test_inventory_inputs_fail_without_the_id_token_permission
+    output, status = inventory_inputs({ known_hosts: "", known_hosts_output: "known_hosts" }, {})
+    assert_equal 1, status.exitstatus
+    assert_includes output, "id-token: write"
+  end
+
+  def test_inventory_inputs_need_exactly_one_host_key_source
+    output, status = inventory_inputs({ known_hosts_output: "known_hosts" })
+    assert_equal 1, status.exitstatus
+    assert_includes output, "not both"
+    output, status = inventory_inputs({ known_hosts: "" })
+    assert_equal 1, status.exitstatus
+    assert_includes output, "known-hosts-output"
+  end
+
+  def test_inventory_fetch_writes_the_object_under_runner_temp_and_exports_no_credential
+    fixture = File.join(ROOT, "test/fixtures/inventory/inventory.json")
+    output, status = fetch_inventory(%(cp "#{fixture}" "$7"))
+    assert status.success?, output
+    assert_equal [["s3api", "get-object", "--bucket", "example-inventory", "--key", "inventory/production.json", File.join(@temp, "ci-deploy-inventory.json")]],
+                 @stubs.calls_to("aws")
+    assert_equal({ "path" => File.join(@temp, "ci-deploy-inventory.json") }, @gh.outputs)
     assert_empty @gh.exported
+    %w[ASIAEXAMPLE example-secret example-session].each { |value| refute_includes output, value }
+  end
+
+  def test_inventory_fetch_failures_name_the_cause
+    output, status = fetch_inventory("echo 'An error occurred (AccessDenied) when calling the GetObject operation: Access Denied' >&2; exit 254")
+    assert_equal 1, status.exitstatus
+    assert_includes output, "::error::Access to the inventory s3://example-inventory/inventory/production.json was denied"
+    assert_empty @gh.outputs
+  end
+
+  def test_known_hosts_from_an_inventory_output
+    home = File.join(tmpdir, "home")
+    path = File.join(tmpdir, "inventory.json")
+    File.write(path, JSON.generate("known_hosts" => ["192.0.2.10 ssh-ed25519 #{HOST_KEY_BLOB}", "192.0.2.11 ssh-ed25519 #{HOST_KEY_BLOB}"], "bad_known_hosts" => "SHA256:abc"))
+    output, status = step("known-hosts", { known_hosts_output: "known_hosts", inventory: path }, "HOME" => home)
+    assert status.success?, output
+    assert_equal "192.0.2.10 ssh-ed25519 #{HOST_KEY_BLOB}\n192.0.2.11 ssh-ed25519 #{HOST_KEY_BLOB}\n", File.read(File.join(home, ".ssh/known_hosts"))
+
+    output, status = step("known-hosts", { known_hosts_output: "bad_known_hosts", inventory: path }, "HOME" => File.join(tmpdir, "other"))
+    assert_equal 1, status.exitstatus
+    assert_includes output, "inventory output 'bad_known_hosts' line 1"
+  end
+
+  def test_inventory_outputs_export_the_mapped_outputs_and_fail_naming_a_missing_one
+    path = File.join(ROOT, "test/fixtures/inventory/inventory.json")
+    output, status = step("inventory-outputs", outputs_map: "WEB_SERVER_IPS=web_server_ips\nDB=database_server_ips[0]", inventory: path)
+    assert status.success?, output
+    assert_equal({ "WEB_SERVER_IPS" => "192.0.2.10,192.0.2.11", "DB" => "192.0.2.30" }, @gh.exported)
+
+    output, status = step("inventory-outputs", outputs_map: "CACHE=cache_ips", inventory: path, inventory_bucket: "example-inventory",
+                                               inventory_key: "inventory/production.json")
+    assert_equal 1, status.exitstatus
+    assert_includes output, "Inventory output 'cache_ips' (for CACHE) is missing or empty in s3://example-inventory/inventory/production.json (sensitive outputs are not published)"
+    refute_includes @gh.exported.keys, "CACHE"
   end
 
   def test_prepare_secrets_copies_the_file_and_refuses_a_missing_one

@@ -1,0 +1,34 @@
+name: ci-deploy inventory-publish
+description: >-
+  Publishes an applied OpenTofu root's inventory for setup to read: every non-sensitive output's
+  name mapped to its value, as one flat JSON object uploaded to s3://bucket/key. Sensitive outputs
+  are dropped, the raw `tofu output -json` is never printed or stored, and a malformed
+  known_hosts output (one named known_hosts or ending in _known_hosts) or a root with no
+  non-sensitive output refuses the upload. It calls the unwrapped binary (tofu-bin) when
+  setup-opentofu's wrapper is installed, so no output ever becomes a step output. Run it
+  after the apply, in the same job: it needs tofu, jq and the aws CLI on PATH, the root
+  initialised, and AWS credentials that may put the object. Shell steps only.
+
+inputs:
+  root:
+    description: The root's directory, relative to the workspace.
+    required: true
+  bucket:
+    description: S3 bucket of the inventory.
+    required: true
+  key:
+    description: S3 key of the inventory object, for example inventory/production.json.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Publish the inventory
+      shell: bash
+      env:
+        INVENTORY_ROOT: ${{ inputs.root }}
+        INVENTORY_BUCKET: ${{ inputs.bucket }}
+        INVENTORY_KEY: ${{ inputs.key }}
+      run: |
+        cd "$GITHUB_WORKSPACE"
+        bash "$GITHUB_ACTION_PATH/../lib/sh/inventory-publish.sh"

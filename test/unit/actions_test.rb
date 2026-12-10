@@ -12,7 +12,7 @@ class ActionsTest < Minitest::Test
   def step(name, id_or_name) = steps(name).find { |s| s["id"] == id_or_name || s["name"] == id_or_name }
 
   def test_the_expected_actions_exist_and_are_composite
-    assert_equal %w[dependabot-merge deploy operations revision-check setup], ACTIONS.keys
+    assert_equal %w[dependabot-merge deploy inventory-publish operations revision-check setup tofu-check], ACTIONS.keys
     ACTIONS.each { |name, action| assert_equal "composite", action.dig("runs", "using"), name }
   end
 
@@ -91,20 +91,73 @@ class ActionsTest < Minitest::Test
     steps("setup")[0...-1].each { |s| refute s["if"].to_s.match?(/always\(\)|failure\(\)/), "#{s['name']} runs after a failure" }
   end
 
-  # Composite actions do not enforce `required`, so the input's own step fails on an empty value.
-  # It runs on the locked Ruby, after the only steps that make no SSH connection (checkout over
-  # HTTPS, the paths, Ruby setup) and before the SSH agent, so nothing reaches a host unpinned.
-  def test_setup_pins_the_host_keys_after_ruby_and_before_anything_can_reach_a_host
-    assert_equal true, ACTIONS.dig("setup", "inputs", "known-hosts", "required")
-    refute ACTIONS.dig("setup", "inputs", "known-hosts").key?("default"), "known-hosts must be given by every consumer"
+  # Composite actions do not enforce `required`, so the pin step fails when neither known-hosts
+  # nor known-hosts-output is given. It runs on the locked Ruby, after the only steps that make no
+  # SSH connection (checkout over HTTPS, the paths, Ruby setup, the inventory read over HTTPS) and
+  # before the SSH agent, so nothing reaches a host unpinned.
+  def test_setup_pins_the_host_keys_after_ruby_and_the_inventory_and_before_anything_can_reach_a_host
+    inputs = ACTIONS.dig("setup", "inputs")
+    %w[known-hosts known-hosts-output].each do |name|
+      refute inputs.dig(name, "required"), name
+      assert_equal "", inputs.dig(name, "default"), name
+    end
     names = steps("setup").map { |s| s["name"] }
     index = names.index("Pin the SSH host keys")
-    assert_equal ["Check out the repository", "Point the job at this revision's tooling", "Set up Ruby and the locked Kamal bundle"], names.first(index)
+    assert_equal ["Check out the repository", "Point the job at this revision's tooling", "Set up Ruby and the locked Kamal bundle",
+                  "Resolve the inventory inputs", "Assume the inventory reader role", "Fetch the inventory"], names.first(index)
     assert_equal "Load the SSH key", names[index + 1]
     pin = steps("setup")[index]
     assert_equal 'ruby "$CI_DEPLOY_HOME/bin/ci-deploy" known-hosts', pin["run"]
-    assert_equal({ "CI_DEPLOY_IN_KNOWN_HOSTS" => "${{ inputs.known-hosts }}" }, pin["env"])
+    assert_equal "${{ inputs.known-hosts }}", pin.dig("env", "CI_DEPLOY_IN_KNOWN_HOSTS")
+    assert_equal "${{ inputs.known-hosts-output }}", pin.dig("env", "CI_DEPLOY_IN_KNOWN_HOSTS_OUTPUT")
+    assert_equal "${{ steps.fetch.outputs.path }}", pin.dig("env", "CI_DEPLOY_IN_INVENTORY")
     assert_nil pin["if"]
+  end
+
+  # The reader role's session reaches the fetch step's own environment and nothing else: the
+  # credentials action outputs it instead of exporting it, and no other step reads those outputs.
+  # The step resolving the inputs runs unconditionally and decides whether anything is read.
+  def test_setup_gives_the_inventory_credentials_to_the_fetch_step_only
+    resolve = step("setup", "inventory")
+    assert_nil resolve["if"]
+    assert_equal 'ruby "$CI_DEPLOY_HOME/bin/ci-deploy" inventory-inputs', resolve["run"]
+    %w[INVENTORY_ROLE_ARN INVENTORY_BUCKET INVENTORY_KEY VARS OUTPUTS_MAP KNOWN_HOSTS_OUTPUT].each do |name|
+      assert resolve["env"].key?("CI_DEPLOY_IN_#{name}"), name
+    end
+
+    aws = step("setup", "aws")
+    assert_equal "steps.inventory.outputs.read == 'true'", aws["if"]
+    assert aws["uses"].start_with?("aws-actions/configure-aws-credentials@")
+    assert_equal({ "role-to-assume" => "${{ steps.inventory.outputs.role-arn }}", "aws-region" => "${{ inputs.aws-region }}",
+                   "output-credentials" => true, "output-env-credentials" => false, "translate-env-variables" => false },
+                 aws["with"])
+
+    fetch = step("setup", "fetch")
+    assert_equal "steps.inventory.outputs.read == 'true'", fetch["if"]
+    assert_equal({ "AWS_ACCESS_KEY_ID" => "${{ steps.aws.outputs.aws-access-key-id }}",
+                   "AWS_SECRET_ACCESS_KEY" => "${{ steps.aws.outputs.aws-secret-access-key }}",
+                   "AWS_SESSION_TOKEN" => "${{ steps.aws.outputs.aws-session-token }}" },
+                 fetch["env"].select { |name, _| name.start_with?("AWS_") && name != "AWS_REGION" })
+    others = steps("setup").reject { |s| s.equal?(fetch) }
+    others.each { |s| refute_includes s.to_yaml, "steps.aws.outputs", "#{s['name']} reads the inventory credentials" }
+    assert_equal "eu-central-1", ACTIONS.dig("setup", "inputs", "aws-region", "default")
+  end
+
+  # No action takes AWS keys: the reader assumes a role through OIDC, and inventory-publish uses
+  # whatever credentials the caller's job already holds.
+  def test_no_action_takes_an_access_key
+    ACTIONS.each do |name, action|
+      (action["inputs"] || {}).each_key { |input| refute_match(/access-key|secret-key|session-token/, input, "#{name} takes #{input}") }
+    end
+  end
+
+  # inventory-publish runs in the caller's apply job with its credentials: nothing third-party
+  # runs beside them.
+  def test_inventory_publish_is_shell_steps_only
+    steps("inventory-publish").each do |s|
+      assert_nil s["uses"], s["name"]
+      assert_equal "bash", s["shell"], s["name"]
+    end
   end
 
   # Every SSH path checks host keys strictly; the trust-on-first-use option must not come back.

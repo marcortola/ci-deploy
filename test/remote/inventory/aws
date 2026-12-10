@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for the AWS CLI in the remote-consumption workflow's inventory-publish job: keeps the
+# file `aws s3 cp FILE s3://...` would upload at $FAKE_AWS_UPLOAD.
+set -eu
+: "${FAKE_AWS_UPLOAD:?}"
+[ "$1 $2" = "s3 cp" ] || { echo "unexpected aws call: $*" >&2; exit 2; }
+cp "$3" "$FAKE_AWS_UPLOAD"

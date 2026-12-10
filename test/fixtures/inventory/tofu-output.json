@@ -1,0 +1,35 @@
+{
+  "database_password": {
+    "sensitive": true,
+    "type": "string",
+    "value": "fixture-sensitive-value-never-published"
+  },
+  "database_port": {
+    "sensitive": false,
+    "type": "number",
+    "value": 5432
+  },
+  "database_server_ips": {
+    "sensitive": false,
+    "type": ["list", "string"],
+    "value": ["192.0.2.30"]
+  },
+  "known_hosts": {
+    "sensitive": false,
+    "type": ["list", "string"],
+    "value": [
+      "192.0.2.10 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ",
+      "192.0.2.11 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ"
+    ]
+  },
+  "web_server_ips": {
+    "sensitive": false,
+    "type": ["list", "string"],
+    "value": ["192.0.2.10", "192.0.2.11"]
+  },
+  "worker_server_ips": {
+    "sensitive": false,
+    "type": ["list", "string"],
+    "value": []
+  }
+}

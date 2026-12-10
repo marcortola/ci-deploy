@@ -8,19 +8,20 @@ phases and their order stay in the component.
 
 1. **Pick a release.** Use the SHA of a release tag (see [releasing](releasing.md)). Every
    reference in the component uses that full SHA with the release as a comment:
-   `uses: marcortola/ci-deploy/deploy@<40-character sha> # v2.0.0`.
+   `uses: marcortola/ci-deploy/deploy@<40-character sha> # v3.0.0`.
 2. **Move every reference to a top-level workflow.** References belong in
    `.github/workflows/*.yml`. A local composite action under `.github/workflows/shared/` must not
    reference this repository: Dependabot's workflow entry would never update it, and the
    revision check rejects it. Inline the steps into the workflow, or keep the local action for
    component-specific steps only.
 3. **Replace the setup.** One `setup` step replaces checkout, Ruby, Kamal installation, SSH agent,
-   variable and secret export, Terraform output lookup and secrets file copy. Remove the
+   variable and secret export, infrastructure output lookup and secrets file copy. Remove the
    component's `Gemfile` entry for Kamal (or the `gem install kamal` step); the locked Kamal comes
    from this repository. The secrets file is copied to `.kamal/`; keep that copy git-ignored, or
    the working tree is dirty and the derived version carries an `_uncommitted_` suffix.
 
-   Pass the known_hosts lines of every host the job reaches as `known-hosts` (required): setup
+   Pass the known_hosts lines of every host the job reaches as `known-hosts`, or name the
+   inventory output holding them as `known-hosts-output` (one of the two is required): setup
    pins them before the SSH key is loaded, and every SSH connection of the job refuses any other
    host key. The README's [Migrating from v1 to v2](../README.md#migrating-from-v1-to-v2) says
    what to put there and how to get it.
@@ -28,8 +29,8 @@ phases and their order stay in the component.
    In a deploy job, pass setup the same destination expression as the deploy step, as
    `report-destination` (and the deploy's `environment-name`, if it sets one, as
    `report-environment-name`; a configuration without destinations passes
-   `report-environment-name: production`). When a setup step fails (an HCP Terraform outage, a
-   missing output, a secret that cannot be exported), GitHub skips the deploy action and its
+   `report-environment-name: production`). When a setup step fails (an inventory that cannot be
+   read, a missing output, a secret that cannot be exported), GitHub skips the deploy action and its
    reporting; setup then records a failed deploy in Rollbar (result `setup-failed`) and raises the
    critical item itself, with the token from `rollbar-token` or the secrets input. Leave both
    empty in operations jobs and configuration checks, which then stay silent.
@@ -41,18 +42,23 @@ phases and their order stay in the component.
    changing the job's result, and nothing reaches Rollbar.
 
    ```yaml
-   - uses: marcortola/ci-deploy/setup@<sha> # v2.0.0
+   - uses: marcortola/ci-deploy/setup@<sha> # v3.0.0
      with:
        known-hosts: ${{ vars.KNOWN_HOSTS }}
        secrets: ${{ toJSON(secrets) }}
        report-destination: ${{ inputs.destination }}
        # ...
-   - uses: marcortola/ci-deploy/deploy@<sha> # v2.0.0
+   - uses: marcortola/ci-deploy/deploy@<sha> # v3.0.0
      with:
        destination: ${{ inputs.destination }}
        rollback: auto
    ```
-4. **Map Terraform outputs.** Translate the component's output lookups into an `outputs-map`:
+4. **Map inventory outputs.** Publish the infrastructure's outputs as the README's
+   [inventory](../README.md#the-inventory), add `id-token: write` to the deploy job's
+   permissions (a job-level `permissions` block replaces the workflow's, so it lists every scope
+   the job uses, for example `contents: read` and `packages: write`), give it the `INVENTORY_*`
+   variables, and translate the component's output
+   lookups into an `outputs-map`:
 
    | Lookup in the component | Map entry |
    | --- | --- |
@@ -88,13 +94,13 @@ phases and their order stay in the component.
 
    ```yaml
    # The roles Kamal will keep
-   - uses: marcortola/ci-deploy/operations@<sha> # v2.0.0
+   - uses: marcortola/ci-deploy/operations@<sha> # v3.0.0
      with:
        operation: kamal
        args: config
        destination: production
    # The roles running on every host of that destination
-   - uses: marcortola/ci-deploy/operations@<sha> # v2.0.0
+   - uses: marcortola/ci-deploy/operations@<sha> # v3.0.0
      with:
        operation: host-exec
        server: all
@@ -129,7 +135,7 @@ a setting; none is decided silently.
 | Skipping hooks | supported in one component | `skip-hooks` input, warned. |
 | Secrets in pre-deploy hooks | a hook's new container read the previous deploy's env file (Kamal uploads it only at boot) | The deploy pushes every app role's env file right before `kamal deploy`, also with `skip-hooks`; a failed push stops the deploy as `env-push-failed`. |
 | Pausing a service around a rollout | a pause before the deploy and a resume after it, in one component | `before-deploy-command` (runs after the build, even with `skip-hooks`; failure stops the deploy) and `cleanup-command` (always runs; failure only warns), usually with `ci-deploy-host-control`. |
-| Terraform output lookup | jq without status checks; status checks and retries; lists as `.value[]` (newlines), `.value[0]` or joined | The checked, retried lookup for everyone; `outputs-map` entries cover each list form. |
+| Infrastructure output lookup | jq on the HCP Terraform API without status checks; status checks and retries; lists as `.value[]` (newlines), `.value[0]` or joined | The published inventory, read through GitHub OIDC with a role that may get one object; `outputs-map` entries cover each list form. |
 | Host list separator in the configuration | commas, spaces | `CiDeploy::Hosts` accepts both, and newlines. |
 | Kamal environment for later steps | exported to the job in some components | Always exported by setup, so rollback and version reads see it. |
 | Branch and destination pairing | production only from the default branch, that branch only to production; no destination meaning production | `branch-policy` (`enforce` or `off`), `production-branch`, `production-destination`; no destination counts as production. `enforce` refuses production from any other branch, but lets the production branch deploy to any destination, so staging can be reset to it on demand. Behaviour change: `enforce` also refuses a checkout whose commit `git rev-parse HEAD` cannot read (`dubious ownership` in container jobs, `checkout: false` without a checkout). |
@@ -138,7 +144,8 @@ a setting; none is decided silently.
 | Hook runner | console from a fresh container with `bin/console`; Node in the live container (post-deploy) or a fresh one; Python with a `python` prefix and no role filter; one configuration file per environment with no destination | `ci_deploy_exec MODE`, `ci_deploy_symfony`, `ci_deploy_node`, `ci_deploy_python`; `CI_DEPLOY_HOOK_ROLES` (empty for none), `CI_DEPLOY_HOOK_CONFIG`; `-d` only when Kamal sets a destination. |
 | Hook retries | a local `retry` helper | `ci_deploy_retry ATTEMPTS SLEEP CMD...`. |
 | Dependabot security merge | merge only; merge and dispatch the deploy workflow | `deploy-workflow` input of `dependabot-merge`. |
-| Toolchain versions and CI steps (Node, PHP, Terraform, container builds) | per component | Not shared: they stay in each component (see design record 0001, amendment). |
+| Toolchain versions and CI steps (Node, PHP, container builds) | per component | Not shared: they stay in each component (see design record 0001, amendment). |
+| OpenTofu checks and output publishing | per infrastructure repository | `tofu-check` (formatting, validate and tests without credentials) and `inventory-publish` (design record 0004); plan and apply stay in each infrastructure repository. |
 
 ## Behaviour changes to review before adopting
 
@@ -192,7 +199,7 @@ export CI_DEPLOY_CONFIG=etc/kamal/deploy.yml           # the configuration the h
                                                        # (else ./etc/kamal/deploy.yml)
 export PATH="$HOME/src/ci-deploy/bin:$PATH"            # kamal and the ci-deploy-* helpers
 export WEB_SERVER_IPS=192.0.2.10,192.0.2.11            # each NAME of the outputs map, from the
-                                                       # Terraform workspace's outputs
+                                                       # inventory's outputs
 export SSH_USER=deploy                                 # and the other variables and secrets the
                                                        # configuration and secrets file read
 mkdir -p .kamal && cp etc/kamal/secrets-common .kamal/ # setup's secrets-file copy

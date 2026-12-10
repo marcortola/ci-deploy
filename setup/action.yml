@@ -1,8 +1,11 @@
 name: ci-deploy setup
 description: >-
   Checks out the component at the workflow's commit, prepares Ruby and the locked Kamal bundle
-  from this repository, pins the SSH host keys every SSH connection of the job checks, loads the
-  SSH key, exports variables, secrets and Terraform outputs, and copies the Kamal secrets file. Run it before the deploy or operations action, pinned to the same SHA.
+  from this repository, reads the infrastructure's published inventory from S3 through GitHub OIDC
+  when an outputs map or known-hosts-output asks for it, pins the SSH host keys every SSH
+  connection of the job checks, loads the SSH key, exports variables, secrets and inventory
+  outputs, and copies the Kamal secrets file. Run it before the deploy or operations action,
+  pinned to the same SHA.
   For the rest of the job it sets up Ruby 3.3, puts this revision's bin/ first on PATH and exports
   BUNDLE_GEMFILE (this revision's Gemfile), RUBYLIB (its lib/), CI_DEPLOY_HOME,
   CI_DEPLOY_HOOKS_LIB, CI_DEPLOY_PROJECT_DIR and CI_DEPLOY_CONFIG: later steps that run Ruby or
@@ -18,8 +21,18 @@ inputs:
       name as name,address on one line, or hashed), for example from ssh-keyscan run once from a
       trusted network. Setup appends them to ~/.ssh/known_hosts and sets
       StrictHostKeyChecking yes for every host in ~/.ssh/config, so a host whose key is missing or
-      different is refused. Public, so not masked. Setup fails when it is empty or malformed.
-    required: true
+      different is refused. Public, so not masked. Exactly one of known-hosts and
+      known-hosts-output is required: setup fails when both or neither are given, or when a line
+      is malformed.
+    required: false
+    default: ""
+  known-hosts-output:
+    description: >-
+      The inventory output holding the known_hosts lines, as one string with a line per key or a
+      list of lines, instead of known-hosts. Setup reads the inventory, then pins them as it pins
+      known-hosts.
+    required: false
+    default: ""
   checkout:
     description: "Check out the repository first ('true' or 'false')."
     required: false
@@ -46,22 +59,31 @@ inputs:
     default: ""
   outputs-map:
     description: >-
-      Terraform outputs to export, one NAME=output per line. NAME=output[0] takes the first element;
-      a trailing ? makes the output optional. Lists are exported comma-separated.
+      Inventory outputs to export, one NAME=output per line. NAME=output[0] takes the first
+      element; a trailing ? makes the output optional. Lists are exported comma-separated.
     required: false
     default: ""
-  terraform-token:
-    description: HCP Terraform API token, required with an outputs map.
+  inventory-role-arn:
+    description: >-
+      ARN of the IAM role setup assumes through GitHub OIDC to read the inventory; empty uses
+      INVENTORY_ROLE_ARN from vars. Read only when outputs-map or known-hosts-output is set, and
+      then required: the job needs `permissions: id-token: write`.
     required: false
     default: ""
-  terraform-workspace:
-    description: HCP Terraform workspace id (ws-...), required with an outputs map.
+  inventory-bucket:
+    description: S3 bucket holding the inventory; empty uses INVENTORY_BUCKET from vars.
     required: false
     default: ""
-  terraform-address:
-    description: Terraform API address; empty uses https://app.terraform.io.
+  inventory-key:
+    description: S3 key of the inventory object (one JSON map of outputs); empty uses INVENTORY_KEY from vars.
     required: false
     default: ""
+  aws-region:
+    description: >-
+      AWS region of the inventory bucket and of the STS call. An input rather than a variable:
+      an AWS_* variable in vars would reach every later step.
+    required: false
+    default: eu-central-1
   ssh-private-key:
     description: SSH private key loaded into an agent for Kamal. Empty skips the agent.
     required: false
@@ -141,13 +163,61 @@ runs:
         working-directory: ${{ github.action_path }}/..
         bundler-cache: true
 
+    # The inventory is read only when outputs-map or known-hosts-output asks for it. This step
+    # decides that, resolves the role, bucket and key (explicit input, else vars) and checks the
+    # job can request an OIDC token, so each problem fails by name before any AWS call.
+    - name: Resolve the inventory inputs
+      id: inventory
+      shell: bash
+      env:
+        CI_DEPLOY_IN_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        CI_DEPLOY_IN_KNOWN_HOSTS_OUTPUT: ${{ inputs.known-hosts-output }}
+        CI_DEPLOY_IN_OUTPUTS_MAP: ${{ inputs.outputs-map }}
+        CI_DEPLOY_IN_INVENTORY_ROLE_ARN: ${{ inputs.inventory-role-arn }}
+        CI_DEPLOY_IN_INVENTORY_BUCKET: ${{ inputs.inventory-bucket }}
+        CI_DEPLOY_IN_INVENTORY_KEY: ${{ inputs.inventory-key }}
+        CI_DEPLOY_IN_VARS: ${{ inputs.vars }}
+      run: ruby "$CI_DEPLOY_HOME/bin/ci-deploy" inventory-inputs
+
+    # The session goes to this step's outputs only, never to the job's environment, so it reaches
+    # the fetch step below and no later step: not the deploy, the hooks or the component's own.
+    # translate-env-variables is off, so a job variable such as AUDIENCE never becomes an input.
+    - name: Assume the inventory reader role
+      id: aws
+      if: steps.inventory.outputs.read == 'true'
+      uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      with:
+        role-to-assume: ${{ steps.inventory.outputs.role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+        output-credentials: true
+        output-env-credentials: false
+        translate-env-variables: false
+
+    - name: Fetch the inventory
+      id: fetch
+      if: steps.inventory.outputs.read == 'true'
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+        AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+        AWS_REGION: ${{ inputs.aws-region }}
+        CI_DEPLOY_IN_INVENTORY_BUCKET: ${{ steps.inventory.outputs.bucket }}
+        CI_DEPLOY_IN_INVENTORY_KEY: ${{ steps.inventory.outputs.key }}
+      run: ruby "$CI_DEPLOY_HOME/bin/ci-deploy" inventory-fetch
+
     # Composite actions do not enforce required inputs, so this step fails the job on a missing or
     # malformed value. It runs before the SSH agent and every step that can reach a host: the
-    # steps above make no SSH connection (checkout uses HTTPS without persisted credentials).
+    # steps above make no SSH connection (checkout uses HTTPS without persisted credentials, the
+    # inventory comes from AWS over HTTPS).
     - name: Pin the SSH host keys
       shell: bash
       env:
         CI_DEPLOY_IN_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        CI_DEPLOY_IN_KNOWN_HOSTS_OUTPUT: ${{ inputs.known-hosts-output }}
+        CI_DEPLOY_IN_INVENTORY: ${{ steps.fetch.outputs.path }}
+        CI_DEPLOY_IN_INVENTORY_BUCKET: ${{ steps.inventory.outputs.bucket }}
+        CI_DEPLOY_IN_INVENTORY_KEY: ${{ steps.inventory.outputs.key }}
       run: ruby "$CI_DEPLOY_HOME/bin/ci-deploy" known-hosts
 
     - name: Load the SSH key
@@ -173,15 +243,15 @@ runs:
         CI_DEPLOY_IN_SSH_PORT: ${{ inputs.ssh-port }}
       run: ruby "$CI_DEPLOY_HOME/bin/ci-deploy" kamal-env
 
-    - name: Export Terraform outputs
+    - name: Export the inventory outputs
       if: inputs.outputs-map != ''
       shell: bash
       env:
         CI_DEPLOY_IN_OUTPUTS_MAP: ${{ inputs.outputs-map }}
-        CI_DEPLOY_IN_TERRAFORM_TOKEN: ${{ inputs.terraform-token }}
-        CI_DEPLOY_IN_TERRAFORM_WORKSPACE: ${{ inputs.terraform-workspace }}
-        CI_DEPLOY_IN_TERRAFORM_ADDRESS: ${{ inputs.terraform-address }}
-      run: ruby "$CI_DEPLOY_HOME/bin/ci-deploy" terraform-outputs
+        CI_DEPLOY_IN_INVENTORY: ${{ steps.fetch.outputs.path }}
+        CI_DEPLOY_IN_INVENTORY_BUCKET: ${{ steps.inventory.outputs.bucket }}
+        CI_DEPLOY_IN_INVENTORY_KEY: ${{ steps.inventory.outputs.key }}
+      run: ruby "$CI_DEPLOY_HOME/bin/ci-deploy" inventory-outputs
 
     - name: Copy the Kamal secrets file
       if: inputs.secrets-file != ''

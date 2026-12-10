@@ -1,6 +1,6 @@
-# Synthetic consumer configuration: every value is an example. Hosts come from inventory outputs
-# the setup action exports (see outputs.map), read with CiDeploy::Hosts so one host and several
-# hosts look the same.
+# Synthetic consumer configuration: every value is an example. Hosts come from variables the
+# setup action exports (vars), read with CiDeploy::Hosts so one host and several hosts look the
+# same.
 <% require "ci_deploy/hosts" %>
 <% workers = CiDeploy::Hosts.list("WORKER_SERVER_IPS", required: false) %>
 service: example-app

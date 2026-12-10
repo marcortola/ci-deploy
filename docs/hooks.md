@@ -87,7 +87,7 @@ before enabling it on a component that copied the earlier script.
 `ci-deploy-host-control` runs one action of a fixed control command on the primary host:
 
 ```yaml
-- uses: marcortola/ci-deploy/deploy@<sha> # v3.0.0
+- uses: marcortola/ci-deploy/deploy@<sha> # v4.0.0
   with:
     destination: production
     before-deploy-command: ci-deploy-host-control --command /usr/local/sbin/<control> pause

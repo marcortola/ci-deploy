@@ -1,7 +1,9 @@
 # 0003 Pin SSH host keys
 
 Status: Accepted, 2026-12-09; amended 2026-12-10 (host keys from the inventory, see
-[Amendment](#amendment-2026-12-10-host-keys-from-the-inventory)).
+[Amendment](#amendment-2026-12-10-host-keys-from-the-inventory));
+amended 2026-12-10 (inventory withdrawn, `known-hosts` required again, see
+[Amendment](#amendment-2026-12-10-inventory-withdrawn)).
 Implementation: setup's `known-hosts` input, `CiDeploy::KnownHosts` and the strict options of
 `bin/ci-deploy-host-control` and `bin/ci-deploy-reconcile-removed-roles`; not released when this
 record was written.
@@ -27,7 +29,8 @@ pinned host keys for automated SSH.
 1. **setup takes a required `known-hosts` input**: known_hosts lines, as `ssh-keyscan` prints them
    or Terraform outputs them. It is public data, passed as a variable and not masked.
    (Amended 2026-12-10: `known-hosts` or `known-hosts-output`, exactly one; see the
-   [Amendment](#amendment-2026-12-10-host-keys-from-the-inventory).)
+   [Amendment](#amendment-2026-12-10-host-keys-from-the-inventory).) (Withdrawn 2026-12-10;
+   see the [Amendment](#amendment-2026-12-10-inventory-withdrawn).)
 2. **It is pinned before anything can reach a host**: right after Ruby setup and before the SSH
    agent, since checkout (HTTPS, no persisted credentials), the paths step and Ruby setup make no
    SSH connection. Running it after Ruby setup keeps v1's prerequisites: no Ruby of the runner's
@@ -38,7 +41,8 @@ pinned host keys for automated SSH.
    obtained for an option wins, so a later block (a self-hosted runner's own, or
    webfactory/ssh-agent's appended `Host key-<sha>.github.com` blocks) cannot relax it.
    (Amended 2026-12-10: the pin now follows the inventory steps, still before the SSH agent; see
-   the [Amendment](#amendment-2026-12-10-host-keys-from-the-inventory).)
+   the [Amendment](#amendment-2026-12-10-host-keys-from-the-inventory).) (Withdrawn 2026-12-10;
+   see the [Amendment](#amendment-2026-12-10-inventory-withdrawn).)
 3. **The input is validated, not trusted.** An empty input, or a line that is not a known_hosts
    entry (a `SHA256:` fingerprint, a bare key, a public key file, a truncated or mistyped key, a
    non-standard port without brackets), fails the step with an `::error::` that names the input,
@@ -68,6 +72,7 @@ pinned host keys for automated SSH.
 - **An optional input, strict only when set.** Leaves every consumer that does not act
   unprotected and still on v2. Rejected. (Amended 2026-12-10: both inputs are optional on their
   own, but setup requires exactly one of them, so pinning stays mandatory.)
+  (Withdrawn 2026-12-10; see the [Amendment](#amendment-2026-12-10-inventory-withdrawn).)
 - **Fingerprints instead of keys.** Neither OpenSSH nor net-ssh pins a host by fingerprint
   through known_hosts. Rejected; a fingerprint is refused with a message saying so.
 - **Passing `verify_host_key` through Kamal's configuration.** Kamal 2.10 has no such option;
@@ -119,3 +124,12 @@ inventory output holding the known_hosts lines, as an alternative to `known-host
   reader role and fetches the inventory after Ruby setup, then pins the keys, still before the SSH
   agent and every step that can reach a host. The added steps reach only AWS over HTTPS, so the
   reasoning of decision 2 holds: nothing connects to a host before the keys are pinned.
+
+## Amendment 2026-12-10: inventory withdrawn
+
+[0004's amendment](0004-inventory-reader-and-opentofu-actions.md#amendment-2026-12-10-inventory-superseded-by-root-managed-github-actions-variables)
+withdraws the inventory (approved by the user; v4.0.0 removes it), and with it the previous
+amendment:
+`known-hosts-output` is gone, `known-hosts` is required again as decision 1 states, and the pin
+runs right after Ruby setup as decision 2 states. The infrastructure roots write the known_hosts
+lines as the `KNOWN_HOSTS` GitHub Actions variable, which a caller passes as `known-hosts`.

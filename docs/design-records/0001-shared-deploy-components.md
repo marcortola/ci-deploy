@@ -1,6 +1,6 @@
 # 0001 Shared deploy components
 
-Status: Accepted, 2026-10-08; amended 2026-10-08 (scope cut, see [Amendment](#amendment-2026-10-08-scope-cut)); amended 2026-10-09 (break-glass procedure documented, no launcher); amended 2026-10-10 (production branch to any destination, see [Amendment](#amendment-2026-10-10-production-branch-to-any-destination)); amended 2026-12-04 (Kamal 2.10.1, see [Amendment](#amendment-2026-12-04-kamal-2101)); amended 2026-12-10 (OpenTofu actions, superseded in part by [0004](0004-inventory-reader-and-opentofu-actions.md), see [Amendment](#amendment-2026-12-10-opentofu-actions)).
+Status: Accepted, 2026-10-08; amended 2026-10-08 (scope cut, see [Amendment](#amendment-2026-10-08-scope-cut)); amended 2026-10-09 (break-glass procedure documented, no launcher); amended 2026-10-10 (production branch to any destination, see [Amendment](#amendment-2026-10-10-production-branch-to-any-destination)); amended 2026-12-04 (Kamal 2.10.1, see [Amendment](#amendment-2026-12-04-kamal-2101)); amended 2026-12-10 (OpenTofu actions, superseded in part by [0004](0004-inventory-reader-and-opentofu-actions.md), see [Amendment](#amendment-2026-12-10-opentofu-actions)); amended 2026-12-10 (`tofu-check` only, see [Amendment](#amendment-2026-12-10-opentofu-check-only)).
 Implementation: phase 1 (this repository); consumers migrated to v1.0.0 on 2026-10-09.
 
 ## Context
@@ -144,3 +144,11 @@ Approved by the user after marcortola/actual-budget's CI caught the bug below.
 [0004](0004-inventory-reader-and-opentofu-actions.md) supersedes the "No CI toolchain actions" cut
 of 2026-10-08 for two actions only: `tofu-check` and `inventory-publish`. The other deferred
 actions (`node`, `php`, `container`) stay out of this repository.
+
+## Amendment 2026-12-10: OpenTofu check only
+
+[0004's amendment](0004-inventory-reader-and-opentofu-actions.md#amendment-2026-12-10-inventory-superseded-by-root-managed-github-actions-variables)
+removes `inventory-publish` (v4.0.0); `tofu-check` is the one CI toolchain action in this
+repository.
+
+Approved by the user.

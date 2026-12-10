@@ -1,6 +1,9 @@
 # 0004 Read the published inventory; share the OpenTofu check and publish actions
 
-Status: Accepted, 2026-12-10. Supersedes, for `tofu-check` and `inventory-publish` only, the
+Status: Accepted, 2026-12-10; amended 2026-12-10 (inventory superseded by root-managed GitHub
+Actions variables, v4.0.0 removes it, see
+[Amendment](#amendment-2026-12-10-inventory-superseded-by-root-managed-github-actions-variables)).
+Supersedes, for `tofu-check` and `inventory-publish` only, the
 "No CI toolchain actions" cut of [0001](0001-shared-deploy-components.md#amendment-2026-10-08-scope-cut).
 Amends [0003](0003-pin-ssh-host-keys.md#amendment-2026-12-10-host-keys-from-the-inventory):
 `known-hosts` or `known-hosts-output`, exactly one, pinned after the inventory steps.
@@ -109,3 +112,32 @@ with the inventory variables and no map, and one scenario with a map, which fail
 Not exercised: a real STS and S3 call. This repository has no AWS account its CI may assume, so
 the role assumption and the object read are covered by stubs and by
 `configure-aws-credentials`' own documentation (v6.3.2), until a consumer's first deploy.
+
+## Amendment 2026-12-10: inventory superseded by root-managed GitHub Actions variables
+
+Approved by the user, 2026-12-10: the infrastructure is applied from his own terminal, with state in
+Cloudflare R2, and has no AWS account for its state, no GitHub OIDC role and no apply in CI. With
+no CI apply job, the objection to publishing the outputs as GitHub variables (a write token in
+that job) no longer holds, and nothing is left to host or read an S3 inventory.
+
+- **Decisions 1 to 3 are withdrawn.** Each OpenTofu root writes the deploy values it produces as
+  GitHub Actions variables (environment variables, or repository variables where the repository
+  has no environment), lists comma-separated as setup's `outputs-map` wrote them, and the host
+  keys as `KNOWN_HOSTS`. setup exports them through `vars` like any other variable; it reads
+  nothing from the infrastructure. `known-hosts` is required again, as in
+  [0003](0003-pin-ssh-host-keys.md#amendment-2026-12-10-inventory-withdrawn).
+- **Decision 4 stands:** the HCP reader stays removed, and `outputs-map` goes with it.
+- **Decision 5 stands for `tofu-check` only.** `inventory-publish` is removed.
+- **v4.0.0 removes the inventory**: `CiDeploy::Inventory`, the `inventory-inputs`,
+  `inventory-fetch` and `inventory-outputs` commands, setup's inventory inputs and steps,
+  `known-hosts-output`, `outputs-map` and `inventory-publish`, with their tests and fixtures.
+  v3.0.0, the only release that carried the inventory, is superseded and should not be adopted.
+- The consequences on OIDC permissions, the reader role and sensitive outputs no longer apply. A
+  value a deploy needs secret stays an environment secret, never a variable, since setup prints
+  what it exports.
+- **Alternative rejected: keep the inventory on R2** with a static read token per app repository.
+  It keeps a reader, a token per repository and a publish step for values a root can write as
+  variables directly.
+- **Evidence limits:** root-written environment variables reaching setup through
+  `toJSON(vars)` are tested only with literal JSON in the remote consumer; the first root-managed
+  deploy (calcuonline) is the end-to-end proof.

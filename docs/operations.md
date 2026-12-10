@@ -17,11 +17,11 @@ jobs:
   operate:
     runs-on: ubuntu-latest
     steps:
-      - uses: marcortola/ci-deploy/setup@<sha> # v3.0.0
+      - uses: marcortola/ci-deploy/setup@<sha> # v4.0.0
         with:
           known-hosts: ${{ vars.KNOWN_HOSTS }}
           # ...
-      - uses: marcortola/ci-deploy/operations@<sha> # v3.0.0
+      - uses: marcortola/ci-deploy/operations@<sha> # v4.0.0
         with:
           operation: ${{ inputs.operation }}
           target: ${{ inputs.target }}

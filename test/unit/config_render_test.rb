@@ -5,7 +5,7 @@ require "yaml"
 
 # Renders the synthetic consumer configuration with the locked Kamal, as the setup action and the
 # hooks run it: this repository's bin first on PATH, its lib on RUBYLIB, the secrets file
-# prepared, hosts in the forms inventory outputs arrive in.
+# prepared, hosts in the forms host list variables arrive in.
 class ConfigRenderTest < Minitest::Test
   def setup
     @project = File.join(tmpdir, "project")

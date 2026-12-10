@@ -2,7 +2,6 @@
 
 require "fileutils"
 require "shellwords"
-require "tmpdir"
 require_relative "github"
 require_relative "runner"
 require_relative "kamal"
@@ -11,7 +10,6 @@ require_relative "metadata"
 require_relative "notify"
 require_relative "env_export"
 require_relative "known_hosts"
-require_relative "inventory"
 require_relative "operations"
 require_relative "revision_check"
 
@@ -31,9 +29,6 @@ module CiDeploy
       handler = {
         "known-hosts" => :known_hosts,
         "export-env" => :export_env,
-        "inventory-inputs" => :inventory_inputs,
-        "inventory-fetch" => :inventory_fetch,
-        "inventory-outputs" => :inventory_outputs,
         "prepare-secrets" => :prepare_secrets,
         "kamal-env" => :kamal_env,
         "deploy" => :deploy,
@@ -45,12 +40,12 @@ module CiDeploy
         "revision-check" => :revision_check
       }[command]
       unless handler
-        @out.puts "usage: ci-deploy <#{%w[inventory-inputs inventory-fetch known-hosts export-env inventory-outputs prepare-secrets kamal-env deploy cleanup notify report-setup-failure finish operation revision-check].join('|')}>"
+        @out.puts "usage: ci-deploy <#{%w[known-hosts export-env prepare-secrets kamal-env deploy cleanup notify report-setup-failure finish operation revision-check].join('|')}>"
         return 2
       end
 
       send(handler) || 0
-    rescue ArgumentError, Inventory::Error, Metadata::PolicyViolation, Kamal::Error => e
+    rescue ArgumentError, Metadata::PolicyViolation, Kamal::Error => e
       @github.error(e.message)
       1
     # Anything else is a bug or an environment problem, not a crash: the step still fails with an
@@ -97,70 +92,10 @@ module CiDeploy
 
     def runner = Runner.new(out: @out, chdir: project_dir)
 
-    # The inventory the fetch step wrote, named in errors by the object it came from.
-    def inventory = Inventory.load(input("INVENTORY"), "s3://#{input('INVENTORY_BUCKET')}/#{input('INVENTORY_KEY')}")
-
-    # The host keys come from exactly one place, so pinning stays mandatory: the known-hosts lines,
-    # or the inventory output known-hosts-output names. Returns that output's name, or "".
-    def require_one_host_key_source
-      lines = input("KNOWN_HOSTS")
-      output = input("KNOWN_HOSTS_OUTPUT")
-      if lines.empty? && output.empty?
-        raise ArgumentError, "setup needs the SSH host keys of every host Kamal and the ci-deploy helpers reach: pass known-hosts " \
-                             "(known_hosts lines) or known-hosts-output (the inventory output holding them); #{KnownHosts::HELP}"
-      end
-      raise ArgumentError, "pass known-hosts or known-hosts-output, not both: the host keys come from one place" unless lines.empty? || output.empty?
-
-      output
-    end
-
-    # The setup action's first inventory step, before any credentials. The inventory is read only
-    # when outputs-map or known-hosts-output asks for it, so a job that passes vars without
-    # id-token: write (an operations job) never needs it. The reader role, bucket and key go to
-    # the credentials and fetch steps as outputs; every missing one fails the step by name.
-    def inventory_inputs
-      output = require_one_host_key_source
-      entries = Inventory.parse_map(input("OUTPUTS_MAP"))
-      if output.empty? && entries.empty?
-        @github.set_output("read", "false")
-        return 0
-      end
-
-      settings = Inventory.settings(inputs: Inventory::VARIABLES.keys.to_h { |name| [name, input("INVENTORY_#{name.upcase.tr('-', '_')}")] },
-                                    vars: EnvExport.parse(input("VARS"), :vars))
-      if @env.fetch("ACTIONS_ID_TOKEN_REQUEST_URL", "").empty? || @env.fetch("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "").empty?
-        raise ArgumentError, "setup reads the inventory (outputs-map or known-hosts-output is set) with GitHub OIDC, but this job " \
-                             "cannot request an OIDC token: add `id-token: write` to the job's permissions, beside every scope it already " \
-                             "uses (a job-level block replaces the workflow's)."
-      end
-
-      settings.each { |name, value| @github.set_output(name, value) }
-      @github.set_output("read", "true")
-      @out.puts "Reading the inventory s3://#{settings['bucket']}/#{settings['key']} as #{settings['role-arn']}."
-      0
-    end
-
-    # Runs with the reader role's session in its own environment only (the credentials step
-    # outputs it, never exports it) and writes the inventory under RUNNER_TEMP for the steps that
-    # read it. Nothing it writes for later steps holds a credential.
-    def inventory_fetch
-      temp = @env.fetch("RUNNER_TEMP", "")
-      path = File.join(temp.empty? ? Dir.tmpdir : temp, "ci-deploy-inventory.json")
-      fetched = Inventory.fetch(runner: Runner.new(out: @out), bucket: input("INVENTORY_BUCKET"), key: input("INVENTORY_KEY"), path: path)
-      @github.set_output("path", path)
-      @out.puts "Read #{fetched.size} outputs from #{fetched.location}."
-      0
-    end
-
     # The setup action's step before the SSH agent and every step that can reach a host: a missing
-    # or malformed value fails the job before anything connects. Standard library only.
+    # or malformed input fails the job before anything connects. Standard library only.
     def known_hosts
-      output = require_one_host_key_source
-      entries = if output.empty?
-                  KnownHosts.parse(input("KNOWN_HOSTS"))
-                else
-                  KnownHosts.parse(inventory.known_hosts(output), source: "inventory output '#{output}'")
-                end
+      entries = KnownHosts.parse(input("KNOWN_HOSTS"))
       KnownHosts.new(home: @env.fetch("HOME", "").empty? ? Dir.home : @env.fetch("HOME")).write(entries)
       @out.puts "Pinned #{entries.size} SSH host keys; Kamal and the ci-deploy helpers refuse any other:"
       entries.each { |entry| @out.puts "  #{entry.hosts} #{entry.type}" }
@@ -170,21 +105,6 @@ module CiDeploy
     def export_env
       result = EnvExport.new(github: @github).call(vars_json: input("VARS"), secrets_json: input("SECRETS"))
       @out.puts "Exported #{result.exported.size} variables and secrets."
-      0
-    end
-
-    # After the variables, so an output wins over a variable of the same name. The inventory holds
-    # no sensitive output (the publisher drops them), so values are logged.
-    def inventory_outputs
-      entries = Inventory.parse_map(input("OUTPUTS_MAP"))
-      return 0 if entries.empty?
-
-      values = inventory.resolve(entries)
-      @out.puts "Resolved inventory outputs:"
-      values.each do |name, value|
-        @github.set_env(name, value)
-        @out.puts "  #{name}=#{value}"
-      end
       0
     end
 

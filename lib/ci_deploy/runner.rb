@@ -5,7 +5,7 @@ require "shellwords"
 
 module CiDeploy
   # Runs commands as argument vectors, never through a shell, so no value from a workflow input,
-  # a secret or an inventory output is ever parsed by the runner's shell.
+  # a secret or a variable is ever parsed by the runner's shell.
   class Runner
     Result = Struct.new(:status, :output, keyword_init: true) do
       def success? = status.zero?

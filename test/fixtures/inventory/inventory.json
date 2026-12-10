@@ -1,6 +1,6 @@
 {
   "database_port": 5432,
-  "database_server_ips": ["192.0.2.30", "192.0.2.31"],
+  "database_server_ips": ["192.0.2.30"],
   "known_hosts": [
     "192.0.2.10 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ",
     "192.0.2.11 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ"

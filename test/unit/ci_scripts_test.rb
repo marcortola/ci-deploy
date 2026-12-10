@@ -347,12 +347,41 @@ class InventoryPublishTest < Minitest::Test
     @stubs.add("aws", %(cp "$3" "#{@uploaded}"))
   end
 
-  def publish(outputs = File.read(File.join(FIXTURES, "tofu-output.json")))
+  def publish(outputs = File.read(File.join(FIXTURES, "tofu-output.json")), binary: "tofu", env: {})
     File.write(File.join(tmpdir, "outputs.json"), outputs)
-    @stubs.add("tofu", %(cat "#{File.join(tmpdir, 'outputs.json')}"))
-    env = { "PATH" => @stubs.path, "RUNNER_TEMP" => @temp, "INVENTORY_ROOT" => "infra/app", "INVENTORY_BUCKET" => "example-inventory",
-            "INVENTORY_KEY" => "inventory/production.json" }
-    Open3.capture2e(clean_env(env), "bash", SCRIPT, chdir: tmpdir, **spawn_options)
+    @stubs.add(binary, %(cat "#{File.join(tmpdir, 'outputs.json')}"))
+    base = { "PATH" => @stubs.path, "RUNNER_TEMP" => @temp, "INVENTORY_ROOT" => "infra/app", "INVENTORY_BUCKET" => "example-inventory",
+             "INVENTORY_KEY" => "inventory/production.json" }
+    Open3.capture2e(clean_env(base.merge(env)), "bash", SCRIPT, chdir: tmpdir, **spawn_options)
+  end
+
+  # setup-opentofu's default wrapper: `tofu` runs tofu-bin, prints its stdout and sets it as the
+  # step output `stdout`, which a debug re-run logs.
+  def test_runs_the_unwrapped_binary_so_no_output_reaches_the_step_outputs
+    github_output = File.join(tmpdir, "github-output")
+    File.write(github_output, "")
+    @stubs.add("tofu", <<~'SH')
+      out=$(tofu-bin "$@")
+      printf 'stdout<<EOF\n%s\nEOF\n' "$out" >> "$GITHUB_OUTPUT"
+      printf '%s\n' "$out"
+    SH
+    output, status = publish(binary: "tofu-bin", env: { "GITHUB_OUTPUT" => github_output })
+    assert status.success?, output
+    assert_equal JSON.parse(File.read(File.join(FIXTURES, "inventory.json"))), JSON.parse(File.read(@uploaded))
+    refute_includes File.read(github_output), SENSITIVE
+    refute_includes output, SENSITIVE
+    assert_empty @stubs.calls_to("tofu")
+    assert_equal 1, @stubs.calls_to("tofu-bin").size
+  end
+
+  def test_a_root_without_non_sensitive_outputs_publishes_nothing
+    ["{}", %({"database_password": {"sensitive": true, "type": "string", "value": "#{SENSITIVE}"}})].each do |outputs|
+      output, status = publish(outputs)
+      refute status.success?
+      assert_includes output, "infra/app has no non-sensitive output"
+      refute_includes output, SENSITIVE
+    end
+    assert_empty @stubs.calls_to("aws")
   end
 
   def test_publishes_the_non_sensitive_outputs_as_the_readers_fixture

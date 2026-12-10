@@ -54,8 +54,10 @@ phases and their order stay in the component.
        rollback: auto
    ```
 4. **Map inventory outputs.** Publish the infrastructure's outputs as the README's
-   [inventory](../README.md#the-inventory), give the deploy job `permissions: id-token: write`
-   (with `contents: read`) and the `INVENTORY_*` variables, and translate the component's output
+   [inventory](../README.md#the-inventory), add `id-token: write` to the deploy job's
+   permissions (a job-level `permissions` block replaces the workflow's, so it lists every scope
+   the job uses, for example `contents: read` and `packages: write`), give it the `INVENTORY_*`
+   variables, and translate the component's output
    lookups into an `outputs-map`:
 
    | Lookup in the component | Map entry |

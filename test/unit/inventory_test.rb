@@ -25,8 +25,8 @@ class InventoryTest < Minitest::Test
   end
 
   def test_resolves_the_published_fixture_with_both_suffixes
-    values = inventory.resolve(map("WEB=web_server_ips\nDB=database_server_ips[0]\nPORT=database_port\nWORKERS=worker_server_ips?\nCACHE=cache_ips?"))
-    assert_equal({ "WEB" => "192.0.2.10,192.0.2.11", "DB" => "192.0.2.30", "PORT" => "5432", "WORKERS" => "", "CACHE" => "" }, values)
+    values = inventory.resolve(map("WEB=web_server_ips\nDB=database_server_ips[0]\nDBS=database_server_ips\nPORT=database_port\nWORKERS=worker_server_ips?\nCACHE=cache_ips?"))
+    assert_equal({ "WEB" => "192.0.2.10,192.0.2.11", "DB" => "192.0.2.30", "DBS" => "192.0.2.30", "PORT" => "5432", "WORKERS" => "", "CACHE" => "" }, values)
   end
 
   def test_a_missing_or_empty_output_is_an_error_naming_it_and_the_object
@@ -46,7 +46,7 @@ class InventoryTest < Minitest::Test
   def test_known_hosts_from_a_list_or_a_string_output
     assert_equal 2, CiDeploy::KnownHosts.parse(inventory.known_hosts("known_hosts")).size
     assert_equal "a\nb", inventory("hosts" => "a\nb").known_hosts("hosts")
-    assert_match(/missing or empty/, assert_raises(Error) { inventory.known_hosts("ssh_known_hosts") }.message)
+    assert_match(/missing or empty .*\(sensitive outputs are not published\)/, assert_raises(Error) { inventory.known_hosts("ssh_known_hosts") }.message)
     assert_match(/neither a string nor a list/, assert_raises(Error) { inventory("hosts" => [1]).known_hosts("hosts") }.message)
   end
 

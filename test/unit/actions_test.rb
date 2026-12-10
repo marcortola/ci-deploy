@@ -129,7 +129,8 @@ class ActionsTest < Minitest::Test
     assert_equal "steps.inventory.outputs.read == 'true'", aws["if"]
     assert aws["uses"].start_with?("aws-actions/configure-aws-credentials@")
     assert_equal({ "role-to-assume" => "${{ steps.inventory.outputs.role-arn }}", "aws-region" => "${{ inputs.aws-region }}",
-                   "output-credentials" => true, "output-env-credentials" => false }, aws["with"])
+                   "output-credentials" => true, "output-env-credentials" => false, "translate-env-variables" => false },
+                 aws["with"])
 
     fetch = step("setup", "fetch")
     assert_equal "steps.inventory.outputs.read == 'true'", fetch["if"]

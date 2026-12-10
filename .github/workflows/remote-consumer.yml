@@ -151,7 +151,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Fails at the host keys, after Ruby setup and before the SSH key or any export.
+          # Fails resolving the inventory inputs, whose first check needs known-hosts or
+          # known-hosts-output: after Ruby setup, before the SSH key or any export.
           - scenario: unpinned
             project-directory: test/fixtures/consumer
             outputs-map: ""
@@ -286,6 +287,58 @@ jobs:
           jq -e --slurpfile expected test/fixtures/inventory/inventory.json '. == $expected[0]' "$FAKE_AWS_UPLOAD"
           jq -e 'has("database_password") | not' "$FAKE_AWS_UPLOAD"
           test -z "$(find "$RUNNER_TEMP" -maxdepth 1 -name 'inventory-publish.*')"
+
+  # inventory-publish against the real OpenTofu, installed with setup-opentofu's default wrapper,
+  # which sets every tofu call's stdout as the calling step's output (a debug re-run logs it). The
+  # pinned action must publish the reader's fixture from a real `tofu output -json`; the
+  # checkout's script, run as a top-level step so its outputs are visible here, must set none.
+  inventory-publish-wrapped:
+    name: Inventory publish (OpenTofu wrapper)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.11
+
+      - name: Apply the fixture root and put the recording aws first on PATH
+        run: |
+          command -v tofu-bin
+          tofu -chdir=test/fixtures/inventory/root init -input=false
+          tofu -chdir=test/fixtures/inventory/root apply -auto-approve -input=false
+          mkdir "$RUNNER_TEMP/aws-stub"
+          cp test/remote/inventory/aws "$RUNNER_TEMP/aws-stub/aws"
+          echo "$RUNNER_TEMP/aws-stub" >> "$GITHUB_PATH"
+          echo "FAKE_AWS_UPLOAD=$RUNNER_TEMP/uploaded.json" >> "$GITHUB_ENV"
+
+      - uses: marcortola/ci-deploy/inventory-publish@43f8f918350b23d707c998e9f894ee2ae420329c # feat-inventory-reader
+        with:
+          root: test/fixtures/inventory/root
+          bucket: example-inventory
+          key: inventory/production.json
+
+      - name: Check the published inventory
+        run: |
+          jq -e --slurpfile expected test/fixtures/inventory/inventory.json '. == $expected[0]' "$FAKE_AWS_UPLOAD"
+          if grep -q fixture-sensitive-value-never-published "$FAKE_AWS_UPLOAD"; then exit 1; fi
+
+      - name: Publish with the checkout's script
+        id: direct
+        env:
+          INVENTORY_ROOT: test/fixtures/inventory/root
+          INVENTORY_BUCKET: example-inventory
+          INVENTORY_KEY: inventory/production.json
+        run: bash lib/sh/inventory-publish.sh
+
+      - name: Check no tofu output became a step output
+        env:
+          STDOUT: ${{ steps.direct.outputs.stdout }}
+          EXITCODE: ${{ steps.direct.outputs.exitcode }}
+        run: test -z "$STDOUT$EXITCODE"
 
   revision-check:
     name: Revision check

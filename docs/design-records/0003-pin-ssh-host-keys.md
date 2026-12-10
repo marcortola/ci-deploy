@@ -1,6 +1,7 @@
 # 0003 Pin SSH host keys
 
-Status: Accepted, 2026-12-09.
+Status: Accepted, 2026-12-09; amended 2026-12-10 (host keys from the inventory, see
+[Amendment](#amendment-2026-12-10-host-keys-from-the-inventory)).
 Implementation: setup's `known-hosts` input, `CiDeploy::KnownHosts` and the strict options of
 `bin/ci-deploy-host-control` and `bin/ci-deploy-reconcile-removed-roles`; not released when this
 record was written.
@@ -25,6 +26,8 @@ pinned host keys for automated SSH.
 
 1. **setup takes a required `known-hosts` input**: known_hosts lines, as `ssh-keyscan` prints them
    or Terraform outputs them. It is public data, passed as a variable and not masked.
+   (Amended 2026-12-10: `known-hosts` or `known-hosts-output`, exactly one; see the
+   [Amendment](#amendment-2026-12-10-host-keys-from-the-inventory).)
 2. **It is pinned before anything can reach a host**: right after Ruby setup and before the SSH
    agent, since checkout (HTTPS, no persisted credentials), the paths step and Ruby setup make no
    SSH connection. Running it after Ruby setup keeps v1's prerequisites: no Ruby of the runner's
@@ -34,6 +37,8 @@ pinned host keys for automated SSH.
    `verify_host_key: :always`; OpenSSH reads it too. Prepending matters: in both, the first value
    obtained for an option wins, so a later block (a self-hosted runner's own, or
    webfactory/ssh-agent's appended `Host key-<sha>.github.com` blocks) cannot relax it.
+   (Amended 2026-12-10: the pin now follows the inventory steps, still before the SSH agent; see
+   the [Amendment](#amendment-2026-12-10-host-keys-from-the-inventory).)
 3. **The input is validated, not trusted.** An empty input, or a line that is not a known_hosts
    entry (a `SHA256:` fingerprint, a bare key, a public key file, a truncated or mistyped key, a
    non-standard port without brackets), fails the step with an `::error::` that names the input,
@@ -61,7 +66,8 @@ pinned host keys for automated SSH.
 - **Scan the hosts from the runner (`ssh-keyscan` in setup).** Pins whatever answers, which is
   the attack this guards against. Rejected.
 - **An optional input, strict only when set.** Leaves every consumer that does not act
-  unprotected and still on v2. Rejected.
+  unprotected and still on v2. Rejected. (Amended 2026-12-10: both inputs are optional on their
+  own, but setup requires exactly one of them, so pinning stays mandatory.)
 - **Fingerprints instead of keys.** Neither OpenSSH nor net-ssh pins a host by fingerprint
   through known_hosts. Rejected; a fingerprint is refused with a message saying so.
 - **Passing `verify_host_key` through Kamal's configuration.** Kamal 2.10 has no such option;
@@ -100,3 +106,16 @@ published setup with and without the input.
 
 Not exercised: a self-hosted runner, a container job, a jump host and a remote builder; each
 relies on OpenSSH or net-ssh reading the same `~/.ssh` files, which the tests do not cover there.
+
+## Amendment 2026-12-10: host keys from the inventory
+
+[0004](0004-inventory-reader-and-opentofu-actions.md) adds `known-hosts-output`, which names the
+inventory output holding the known_hosts lines, as an alternative to `known-hosts`:
+
+- **Exactly one source.** Both inputs are optional on their own, and setup fails, naming both,
+  when neither or both are set. Pinning stays mandatory; the lines from an output go through the
+  same validation as the input's, the error naming the output instead of the input.
+- **The pin follows the inventory steps.** setup now resolves the inventory inputs, assumes the
+  reader role and fetches the inventory after Ruby setup, then pins the keys, still before the SSH
+  agent and every step that can reach a host. The added steps reach only AWS over HTTPS, so the
+  reasoning of decision 2 holds: nothing connects to a host before the keys are pinned.

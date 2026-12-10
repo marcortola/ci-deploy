@@ -12,7 +12,7 @@
   "database_server_ips": {
     "sensitive": false,
     "type": ["list", "string"],
-    "value": ["192.0.2.30", "192.0.2.31"]
+    "value": ["192.0.2.30"]
   },
   "known_hosts": {
     "sensitive": false,

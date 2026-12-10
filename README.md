@@ -1,8 +1,9 @@
 # ci-deploy
 
 Shared GitHub Actions for deploying and operating applications with
-[Kamal](https://kamal-deploy.org). One pinned revision of this repository provides the Kamal
-version, the deploy flow, the hook helpers and the operations catalog.
+[Kamal](https://kamal-deploy.org), and for checking OpenTofu code and publishing its outputs.
+One pinned revision of this repository provides the Kamal version, the deploy flow, the hook
+helpers, the operations catalog and the OpenTofu actions `tofu-check` and `inventory-publish`.
 
 Released under the MIT licence; see `LICENSE`.
 
@@ -32,7 +33,7 @@ workflows only (`.github/workflows/*.yml`, never `.github/workflows/shared/**`):
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    permissions:
+    permissions:        # replaces the workflow's permissions: list every scope the job uses
       contents: read
       id-token: write   # setup reads the inventory through GitHub OIDC
     steps:
@@ -98,8 +99,11 @@ it from `tofu-output.json` beside it, and setup reads it.
 **Publishing.** Run `inventory-publish` after every successful apply, one with no changes
 included, so a re-run heals a failed publish; in the same job, with credentials that
 may put the object. It drops sensitive outputs, never prints the raw output, and refuses to
-upload when an output named `known_hosts` (or ending in `_known_hosts`) holds a line that is not
-`host keytype base64-key`:
+upload when the root has no non-sensitive output (not applied, or the wrong root) or when an
+output named `known_hosts` (or ending in `_known_hosts`) holds a line that is not
+`host keytype base64-key`. With OpenTofu installed by `opentofu/setup-opentofu`, whose default
+wrapper sets every call's stdout as a step output, it calls the unwrapped `tofu-bin`, so the
+outputs never become step outputs:
 
 ```yaml
 - run: tofu -chdir=infra/production apply -auto-approve
@@ -115,8 +119,8 @@ A value in the inventory is readable by every deploy job of the environment and 
 published.
 
 **Reading.** Setup reads the inventory only when `outputs-map` or `known-hosts-output` is set. It
-assumes `inventory-role-arn` through GitHub OIDC, so the job needs `permissions: id-token: write`
-(with `contents: read`), and fetches `s3://inventory-bucket/inventory-key` with the runner's AWS
+assumes `inventory-role-arn` through GitHub OIDC, so the job's permissions need `id-token: write`
+beside every scope the job already uses, and fetches `s3://inventory-bucket/inventory-key` with the runner's AWS
 CLI. Each of the three defaults from a variable in `vars`: `INVENTORY_ROLE_ARN`,
 `INVENTORY_BUCKET` and `INVENTORY_KEY`; an explicit input wins. Setting them as environment
 variables of each GitHub environment points staging and production at their own objects with the
@@ -166,16 +170,23 @@ and state encryption through KMS checks the same way, since none of these reads 
 v3 reads infrastructure outputs from the published inventory instead of the HCP Terraform API:
 `terraform-token`, `terraform-workspace` and `terraform-address` are gone. GitHub only warns
 about an input an action does not declare, so a setup step still passing them goes on to fail
-while resolving the inventory, naming the variables or the permission it lacks. To move:
+while resolving the inventory, naming the variables or the permission it lacks. A call site still
+on v1.x applies [Migrating from v1 to v2](#migrating-from-v1-to-v2) first. To move:
 
 1. Publish each environment's inventory with `inventory-publish` after its apply, and create the
    reader role (above) with a trust for the deploying repositories and environments.
 2. Set `INVENTORY_ROLE_ARN`, `INVENTORY_BUCKET` and `INVENTORY_KEY` as variables of each
    environment (or pass the inputs).
-3. Give every job whose setup has `outputs-map` or `known-hosts-output` `permissions: id-token:
-   write` with `contents: read`, and drop the `terraform-*` inputs and their token secret.
-4. Optionally replace `known-hosts` with `known-hosts-output` once the inventory holds the keys.
-5. Move every reference to the v3.0.0 SHA.
+3. Sensitive outputs are not published: move a secret an `outputs-map` line read from a
+   sensitive output to the environment's secrets (passed through `secrets`), and drop that line.
+4. Add `id-token: write` to the permissions of every job whose setup has `outputs-map` or
+   `known-hosts-output`. A job-level `permissions` block replaces the workflow's, so it lists every
+   scope the job uses (`contents: read`, and for example `packages: write` when the job pushes
+   images with `GITHUB_TOKEN`). When setup runs in a reusable workflow, its caller must grant
+   `id-token: write` too: a called workflow cannot raise the permissions it receives.
+5. Drop the `terraform-*` inputs and their token secret.
+6. Optionally replace `known-hosts` with `known-hosts-output` once the inventory holds the keys.
+7. Move every reference to the v3.0.0 SHA.
 
 A job without `outputs-map` and `known-hosts-output`, such as an operations job, reads nothing and
 needs no new permission.

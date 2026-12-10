@@ -181,6 +181,7 @@ runs:
 
     # The session goes to this step's outputs only, never to the job's environment, so it reaches
     # the fetch step below and no later step: not the deploy, the hooks or the component's own.
+    # translate-env-variables is off, so a job variable such as AUDIENCE never becomes an input.
     - name: Assume the inventory reader role
       id: aws
       if: steps.inventory.outputs.read == 'true'
@@ -190,6 +191,7 @@ runs:
         aws-region: ${{ inputs.aws-region }}
         output-credentials: true
         output-env-credentials: false
+        translate-env-variables: false
 
     - name: Fetch the inventory
       id: fetch

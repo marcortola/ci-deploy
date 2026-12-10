@@ -102,7 +102,7 @@ module CiDeploy
 
     # The host keys come from exactly one place, so pinning stays mandatory: the known-hosts lines,
     # or the inventory output known-hosts-output names. Returns that output's name, or "".
-    def known_hosts_output
+    def require_one_host_key_source
       lines = input("KNOWN_HOSTS")
       output = input("KNOWN_HOSTS_OUTPUT")
       if lines.empty? && output.empty?
@@ -119,7 +119,7 @@ module CiDeploy
     # id-token: write (an operations job) never needs it. The reader role, bucket and key go to
     # the credentials and fetch steps as outputs; every missing one fails the step by name.
     def inventory_inputs
-      output = known_hosts_output
+      output = require_one_host_key_source
       entries = Inventory.parse_map(input("OUTPUTS_MAP"))
       if output.empty? && entries.empty?
         @github.set_output("read", "false")
@@ -130,7 +130,8 @@ module CiDeploy
                                     vars: EnvExport.parse(input("VARS"), :vars))
       if @env.fetch("ACTIONS_ID_TOKEN_REQUEST_URL", "").empty? || @env.fetch("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "").empty?
         raise ArgumentError, "setup reads the inventory (outputs-map or known-hosts-output is set) with GitHub OIDC, but this job " \
-                             "cannot request an OIDC token: add `permissions: id-token: write` (with `contents: read`) to the job."
+                             "cannot request an OIDC token: add `id-token: write` to the job's permissions, beside every scope it already " \
+                             "uses (a job-level block replaces the workflow's)."
       end
 
       settings.each { |name, value| @github.set_output(name, value) }
@@ -154,7 +155,7 @@ module CiDeploy
     # The setup action's step before the SSH agent and every step that can reach a host: a missing
     # or malformed value fails the job before anything connects. Standard library only.
     def known_hosts
-      output = known_hosts_output
+      output = require_one_host_key_source
       entries = if output.empty?
                   KnownHosts.parse(input("KNOWN_HOSTS"))
                 else

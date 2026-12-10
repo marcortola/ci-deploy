@@ -5,7 +5,7 @@
 # (README, "The inventory"; test/fixtures/inventory/inventory.json is the shared fixture).
 #
 # The raw `tofu output -json` holds the sensitive outputs' values: it goes straight into jq and is
-# never printed or written to a file. Only the filtered map is written, under RUNNER_TEMP, and
+# never printed or written to a file, nor set as a step output (the unwrapped binary runs). Only the filtered map is written, under RUNNER_TEMP, and
 # removed on exit. The only check is the shape of each line of a known_hosts output (an output
 # named known_hosts or ending in _known_hosts); errors name the output and the line, never a value.
 #
@@ -26,7 +26,10 @@ for name in INVENTORY_ROOT INVENTORY_BUCKET INVENTORY_KEY; do
 done
 [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || fail "RUNNER_TEMP is not a directory"
 [ -d "$INVENTORY_ROOT" ] || fail "$INVENTORY_ROOT is not a directory"
-for tool in tofu jq aws; do
+# opentofu/setup-opentofu's default wrapper renames the binary to tofu-bin and sets each call's
+# stdout as a step output, which a debug re-run logs: the raw outputs go to the binary itself.
+tofu_bin=$(command -v tofu-bin || command -v tofu) || fail "tofu is not on PATH"
+for tool in jq aws; do
     command -v "$tool" >/dev/null || fail "$tool is not on PATH"
 done
 
@@ -35,10 +38,13 @@ trap 'rm -rf "$work"' EXIT
 inventory="$work/inventory.json"
 
 # jq's own messages can quote the input, so they are dropped; tofu's errors name no value.
-if ! tofu -chdir="$INVENTORY_ROOT" output -json -no-color |
+if ! "$tofu_bin" -chdir="$INVENTORY_ROOT" output -json -no-color |
     jq -S 'with_entries(select(.value.sensitive != true) | .value |= .value)' >"$inventory" 2>/dev/null; then
     fail "could not read the outputs of $INVENTORY_ROOT with tofu output -json; nothing was published"
 fi
+# An empty map (a root not yet applied, or the wrong root) would overwrite a good inventory.
+jq -e 'length > 0' "$inventory" >/dev/null ||
+    fail "$INVENTORY_ROOT has no non-sensitive output (not applied, or not the right root); nothing was published"
 
 malformed=$(jq -r '
   to_entries[]

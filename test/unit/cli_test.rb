@@ -7,6 +7,10 @@ require "socket"
 # the GitHub files and the environment.
 class CliTest < Minitest::Test
   SHA = "0123456789abcdef0123456789abcdef01234567"
+  INVENTORY_VARS = { "INVENTORY_ROLE_ARN" => "arn:aws:iam::123456789012:role/example-reader", "INVENTORY_BUCKET" => "example-inventory",
+                     "INVENTORY_KEY" => "inventory/production.json" }.freeze
+  OIDC = { "ACTIONS_ID_TOKEN_REQUEST_URL" => "https://token.example", "ACTIONS_ID_TOKEN_REQUEST_TOKEN" => "example-request-token" }.freeze
+  HOST_KEY_BLOB = "AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ"
 
   def setup
     @gh = TestSupport::GithubFiles.new
@@ -405,13 +409,8 @@ class CliTest < Minitest::Test
   # The setup action's inventory steps, in order: inventory-inputs decides whether anything is
   # read and resolves the role, bucket and key; inventory-fetch runs with the session in its own
   # environment (a stub aws here); known-hosts and inventory-outputs read the fetched file.
-  INVENTORY_VARS = { "INVENTORY_ROLE_ARN" => "arn:aws:iam::123456789012:role/example-reader", "INVENTORY_BUCKET" => "example-inventory",
-                     "INVENTORY_KEY" => "inventory/production.json" }.freeze
-  OIDC = { "ACTIONS_ID_TOKEN_REQUEST_URL" => "https://token.example", "ACTIONS_ID_TOKEN_REQUEST_TOKEN" => "example-request-token" }.freeze
-  KEY = "AAAAC3NzaC1lZDI1NTE5AAAAIPlRvqIG+gCKJf6b+U+ZEwfLVDuHsL5unsVEwzASTKlJ"
-
   def inventory_inputs(inputs, env = OIDC)
-    step("inventory-inputs", { known_hosts: "192.0.2.10 ssh-ed25519 #{KEY}", vars: JSON.generate(INVENTORY_VARS) }.merge(inputs), env)
+    step("inventory-inputs", { known_hosts: "192.0.2.10 ssh-ed25519 #{HOST_KEY_BLOB}", vars: JSON.generate(INVENTORY_VARS) }.merge(inputs), env)
   end
 
   def fetch_inventory(aws_body)
@@ -437,8 +436,10 @@ class CliTest < Minitest::Test
     assert_empty @gh.exported, "nothing reaches the job's environment"
   end
 
+  # Every inventory variable resolves from vars, yet nothing asks for the inventory: no reader runs,
+  # and a job without id-token: write (no OIDC request variables here) is unaffected.
   def test_inventory_inputs_read_nothing_without_an_outputs_map_or_known_hosts_output
-    output, status = inventory_inputs({}, {})
+    output, status = inventory_inputs({ vars: JSON.generate(INVENTORY_VARS), outputs_map: "", known_hosts_output: "" }, {})
     assert status.success?, output
     assert_equal({ "read" => "false" }, @gh.outputs)
   end
@@ -487,10 +488,10 @@ class CliTest < Minitest::Test
   def test_known_hosts_from_an_inventory_output
     home = File.join(tmpdir, "home")
     path = File.join(tmpdir, "inventory.json")
-    File.write(path, JSON.generate("known_hosts" => ["192.0.2.10 ssh-ed25519 #{KEY}", "192.0.2.11 ssh-ed25519 #{KEY}"], "bad_known_hosts" => "SHA256:abc"))
+    File.write(path, JSON.generate("known_hosts" => ["192.0.2.10 ssh-ed25519 #{HOST_KEY_BLOB}", "192.0.2.11 ssh-ed25519 #{HOST_KEY_BLOB}"], "bad_known_hosts" => "SHA256:abc"))
     output, status = step("known-hosts", { known_hosts_output: "known_hosts", inventory: path }, "HOME" => home)
     assert status.success?, output
-    assert_equal "192.0.2.10 ssh-ed25519 #{KEY}\n192.0.2.11 ssh-ed25519 #{KEY}\n", File.read(File.join(home, ".ssh/known_hosts"))
+    assert_equal "192.0.2.10 ssh-ed25519 #{HOST_KEY_BLOB}\n192.0.2.11 ssh-ed25519 #{HOST_KEY_BLOB}\n", File.read(File.join(home, ".ssh/known_hosts"))
 
     output, status = step("known-hosts", { known_hosts_output: "bad_known_hosts", inventory: path }, "HOME" => File.join(tmpdir, "other"))
     assert_equal 1, status.exitstatus
@@ -506,7 +507,7 @@ class CliTest < Minitest::Test
     output, status = step("inventory-outputs", outputs_map: "CACHE=cache_ips", inventory: path, inventory_bucket: "example-inventory",
                                                inventory_key: "inventory/production.json")
     assert_equal 1, status.exitstatus
-    assert_includes output, "Inventory output 'cache_ips' (for CACHE) is missing or empty in s3://example-inventory/inventory/production.json"
+    assert_includes output, "Inventory output 'cache_ips' (for CACHE) is missing or empty in s3://example-inventory/inventory/production.json (sensitive outputs are not published)"
     refute_includes @gh.exported.keys, "CACHE"
   end
 

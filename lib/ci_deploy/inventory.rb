@@ -118,7 +118,7 @@ module CiDeploy
       entries.to_h do |entry|
         value = convert(entry, @outputs[entry.output])
         if value.nil? || value.empty?
-          raise Error, "Inventory output '#{entry.output}' (for #{entry.name}) is missing or empty in #{@location}. Has the root been applied and published?" unless entry.optional
+          raise Error, "Inventory output '#{entry.output}' (for #{entry.name}) is missing or empty in #{@location} (sensitive outputs are not published). Has the root been applied and published?" unless entry.optional
 
           value = ""
         end
@@ -135,7 +135,7 @@ module CiDeploy
               when Array then value.all?(String) ? value.join("\n") : nil
               end
       raise Error, "Inventory output '#{output}' (known-hosts-output) holds neither a string nor a list of strings in #{@location}" if lines.nil? && !value.nil?
-      raise Error, "Inventory output '#{output}' (known-hosts-output) is missing or empty in #{@location}. Has the root been applied and published?" if lines.to_s.strip.empty?
+      raise Error, "Inventory output '#{output}' (known-hosts-output) is missing or empty in #{@location} (sensitive outputs are not published). Has the root been applied and published?" if lines.to_s.strip.empty?
 
       lines
     end

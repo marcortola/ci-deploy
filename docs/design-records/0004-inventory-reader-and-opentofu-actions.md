@@ -2,6 +2,8 @@
 
 Status: Accepted, 2026-12-10. Supersedes, for `tofu-check` and `inventory-publish` only, the
 "No CI toolchain actions" cut of [0001](0001-shared-deploy-components.md#amendment-2026-10-08-scope-cut).
+Amends [0003](0003-pin-ssh-host-keys.md#amendment-2026-12-10-host-keys-from-the-inventory):
+`known-hosts` or `known-hosts-output`, exactly one, pinned after the inventory steps.
 Implementation: setup's inventory steps and inputs (`CiDeploy::Inventory`, the `inventory-inputs`,
 `inventory-fetch` and `inventory-outputs` commands), the `tofu-check` and `inventory-publish`
 actions (`lib/sh/tofu-check.sh`, `lib/sh/inventory-publish.sh`); not released when this record
@@ -49,7 +51,10 @@ them at once.
    fails at the end naming every failure. It needs no credentials. `inventory-publish` is shell
    steps only, since it runs beside the caller's apply credentials: it pipes `tofu output -json`
    straight into jq, drops sensitive outputs, checks the shape of each line of a `known_hosts`
-   output, and uploads with `aws s3 cp`. Plan and apply stay in each infrastructure repository,
+   output, refuses an empty map (a root not applied, or the wrong one), and uploads with
+   `aws s3 cp`. It calls the unwrapped binary (`tofu-bin`) when `opentofu/setup-opentofu`'s
+   default wrapper is installed, since the wrapper sets each call's stdout as a step output,
+   which a debug re-run logs. Plan and apply stay in each infrastructure repository,
    since its apply role trusts that repository's exact workflow file.
 
 ## Alternatives considered
@@ -70,10 +75,12 @@ them at once.
 ## Consequences
 
 - v3.0.0 is a major release. A setup with `outputs-map` or `known-hosts-output` needs
-  `permissions: id-token: write` and the three variables; one without them reads nothing and needs
-  no new permission, so operations jobs are unaffected.
+  `id-token: write` in its job's permissions and the three variables; one without them reads
+  nothing and needs no new permission, so operations jobs are unaffected.
 - Every inventory value can reach a deploy job's log (setup prints what it exports): anything
-  secret must stay a sensitive output, which is never published.
+  secret must stay a sensitive output, which is never published. setup therefore cannot read a
+  sensitive output, as v2 could (masked); such a secret moves to the environment's secrets, and
+  setup's missing-output error says that sensitive outputs are not published.
 - The reader role needs `s3:GetObject` on one object; without `s3:ListBucket`, a missing object is
   `AccessDenied`, and setup's message says to check the key as well as the policy.
 - This repository now releases for infrastructure repositories too: a change to `tofu-check` or
@@ -86,12 +93,16 @@ The unit suite runs setup's inventory commands as processes with a stubbed `aws`
 `known-hosts-output`, a missing variable and a missing OIDC permission named, `AccessDenied` and a
 missing CLI, nothing written to `GITHUB_ENV` by the fetch, host keys from an output. The reader
 (`test/unit/inventory_test.rb`) resolves the shared fixture, and `inventory-publish` turns
-`tofu-output.json` into that same fixture with stubbed `tofu` and `aws`
+`tofu-output.json` into that same fixture with stubbed `tofu` and `aws`, also behind a stand-in
+of setup-opentofu's wrapper that records its stdout as a step output, and refuses an empty map
 (`test/unit/ci_scripts_test.rb`). `test/unit/actions_test.rb` checks that only the fetch step reads
 the credential outputs. The remote-consumption workflow runs the published `tofu-check` with the
 real OpenTofu on fixtures carrying an S3 backend and a KMS state encryption block, with no AWS
 environment, passing on clean roots and failing with both failures named; locally the same
-commands passed with OpenTofu 1.13.1 under an empty environment. That workflow runs every setup
+commands passed with OpenTofu 1.13.1 under an empty environment. It also runs `inventory-publish`
+on a local root applied with the real OpenTofu behind setup-opentofu's default wrapper: the
+upload must be the shared fixture, and the script, run as a top-level step, must set no step
+output. That workflow runs every setup
 with the inventory variables and no map, and one scenario with a map, which fails for lack of
 `id-token: write`.
 

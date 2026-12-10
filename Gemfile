@@ -5,5 +5,5 @@ ruby "~> 3.3.0"
 gem "kamal", "2.10.1"
 
 group :test do
-  gem "minitest", "~> 5.25"
+  gem "minitest", "~> 6.1"
 end

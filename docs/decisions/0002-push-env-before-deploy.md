@@ -1,8 +1,8 @@
 # 0002 Push the env files before kamal deploy
 
-Status: Accepted, 2026-11-21.
+Status: accepted, 2026-11-21.
 Implementation: `bin/ci-deploy-push-env` and step 5 of `CiDeploy::Deploy`
-(marcortola/ci-deploy#10); not released when this record was written.
+(marcortola/ci-deploy#10); released in v1.2.0.
 
 ## Context
 
@@ -48,9 +48,9 @@ a moment later see the new value. Upstream has two proposed fixes, neither in 2.
 5. **Only app roles.** Accessory env files are uploaded by the accessory commands, which no
    deploy hook precedes; #1870 leaves them out too.
 6. **Removed when Kamal ships the fix.** Once ci-deploy adopts a Kamal release that ships #1870
-   or #1742, the push goes (or becomes that release's own command) and this record is amended.
-   The unit test `test_boot_env_is_registered_on_kamals_app_cli_and_hidden` fails as soon as the
-   locked Kamal defines `boot_env` itself.
+   or #1742, the push goes (or becomes that release's own command) and a new record supersedes
+   this one. The unit test `test_boot_env_is_registered_on_kamals_app_cli_and_hidden` fails as
+   soon as the locked Kamal defines `boot_env` itself.
 
 ## Alternatives considered
 

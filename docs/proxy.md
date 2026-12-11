@@ -46,7 +46,7 @@ applications checked before and after.
 
 ## No version override
 
-The proxy version is never overridden, by decision (amendment 1 of the approved plan): every host
+The proxy version is never overridden, by [decision 0001](decisions/0001-shared-deploy-components.md): every host
 runs the version Kamal 2.10 boots by default, its minimum, v0.9.0
 (`Kamal::Configuration::Proxy::Run::MINIMUM_VERSION`).
 

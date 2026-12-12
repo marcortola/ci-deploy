@@ -168,6 +168,12 @@ variable holds it, not a secret:
 A rebuilt or reinstalled server presents a new key and is refused until the variable is updated:
 that refusal is the point, so update the value only once the new key is checked the same way.
 
+**From v1.2.0 or older.** v1.2.1 locks Kamal 2.10.1, which passes an accessory's `volumes:` entry to
+Docker as written ([design record 0001](docs/design-records/0001-shared-deploy-components.md#amendment-2026-12-04-kamal-2101)):
+a relative host path (`data/textfile:/textfile`) is no longer prefixed with `$PWD`, so Docker reads
+it as a named volume and the accessory boots on an empty one. Write such a path as
+`$PWD/data/textfile:/textfile`, which renders the argument v1.2.0 passed.
+
 **In a public repository.** Its run logs are public, and GitHub prints a step's inputs in them, so
 the value of `known-hosts` shows in every run. A host key is no secret, but an origin address
 behind a proxy such as Cloudflare is: it lets anyone reach the server around the proxy. Store

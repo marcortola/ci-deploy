@@ -142,7 +142,7 @@ a setting; none is decided silently.
 | Hook retries | a local `retry` helper | `ci_deploy_retry ATTEMPTS SLEEP CMD...`. |
 | Dependabot security merge | merge only; merge and dispatch the deploy workflow | `deploy-workflow` input of `dependabot-merge`. |
 | Toolchain versions and CI steps (Node, PHP, container builds) | per component | Not shared: they stay in each component ([decision 0001](decisions/0001-shared-deploy-components.md), decision 8). |
-| OpenTofu checks | per infrastructure repository | `tofu-check` (formatting, validate and tests without credentials; design record 0004); plan, apply and the variables each root writes stay in each infrastructure repository. |
+| OpenTofu checks | per infrastructure repository | `tofu-check` (formatting, validate and tests without credentials; decision 0004); plan, apply and the variables each root writes stay in each infrastructure repository. |
 
 ## Behaviour changes to review before adopting
 
@@ -173,7 +173,7 @@ a setting; none is decided silently.
   pre-connect hook once more (with `KAMAL_COMMAND=app`, `KAMAL_SUBCOMMAND=boot_env`; not with
   `skip-hooks`), so that hook must tolerate running twice. A failed push stops the deploy as
   `env-push-failed` with nothing rolled back
-  ([design record 0002](decisions/0002-push-env-before-deploy.md)).
+  ([decision 0002](decisions/0002-push-env-before-deploy.md)).
 
 ## Running Kamal by hand (break-glass)
 

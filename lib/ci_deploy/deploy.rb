@@ -25,7 +25,7 @@ module CiDeploy
   #    when it boots the app, after the pre-deploy hook, so without the push a hook's new-container
   #    `kamal app exec` would read the previous deploy's secrets. Its failure stops the deploy with
   #    nothing to roll back: running containers do not reread the file, so the serving version
-  #    keeps the environment it started with (record 0002).
+  #    keeps the environment it started with (design record 0002).
   # 6. A failed deploy is rolled back only when the policy is `auto`. Repositories whose hooks run
   #    schema migrations keep it `off`: code that predates an applied migration can leave things
   #    worse than the failed deploy did.

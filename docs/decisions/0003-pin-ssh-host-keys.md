@@ -1,8 +1,8 @@
-# 0003 Pin SSH host keys
+# 003: Pin SSH host keys
 
 Status: accepted, 2026-12-09.
 Implementation: setup's `known-hosts` input, `CiDeploy::KnownHosts` and the strict options of
-`bin/ci-deploy-host-control` and `bin/ci-deploy-reconcile-removed-roles`; released in v2.0.0.
+`bin/ci-deploy-host-control` and `bin/ci-deploy-reconcile-removed-roles`.
 
 ## Context
 
@@ -25,7 +25,7 @@ pinned host keys for automated SSH.
 1. **setup takes a required `known-hosts` input**: known_hosts lines, as `ssh-keyscan` prints them
    or Terraform outputs them. It is public data, passed as a variable and not masked. The
    infrastructure roots write the lines as the `KNOWN_HOSTS` GitHub Actions variable
-   ([0004](0004-inventory-reader-and-opentofu-actions.md)), which a caller passes as
+   ([0004](0004-root-managed-deploy-variables-and-tofu-check.md)), which a caller passes as
    `known-hosts`.
 2. **It is pinned before anything can reach a host**: right after Ruby setup and before the SSH
    agent, since checkout (HTTPS, no persisted credentials), the paths step and Ruby setup make no
@@ -57,7 +57,7 @@ pinned host keys for automated SSH.
 6. **A major release.** Every consumer must add the input, so the change is v2.0.0 and has no
    compatibility switch.
 
-## Alternatives considered
+## Alternatives
 
 - **Keep trust on first use.** Rejected: on an ephemeral runner every connection is a first use.
 - **Scan the hosts from the runner (`ssh-keyscan` in setup).** Pins whatever answers, which is
@@ -65,7 +65,7 @@ pinned host keys for automated SSH.
 - **An optional input, strict only when set.** Leaves every consumer that does not act
   unprotected and still on v2. Rejected.
 - **Host keys from a published inventory output** (`known-hosts-output`, read by setup from
-  [0004](0004-inventory-reader-and-opentofu-actions.md)'s first inventory, as an alternative to
+  [0004](0004-root-managed-deploy-variables-and-tofu-check.md)'s first inventory, as an alternative to
   `known-hosts`, exactly one of the two required and pinned after the inventory steps). Shipped
   in v3.0.0 and withdrawn with the inventory in v4.0.0: the roots write the lines as a variable
   instead, and nothing is left to read the inventory.

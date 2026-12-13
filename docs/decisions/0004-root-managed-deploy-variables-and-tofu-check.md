@@ -1,9 +1,9 @@
-# 0004 Deploy values from root-managed variables; share the OpenTofu check
+# 004: Deploy values from root-managed variables; share the OpenTofu check
 
 Status: accepted, 2026-12-10.
 Implementation: the removal of setup's HCP reader and `outputs-map`, and the `tofu-check` action
-(`lib/sh/tofu-check.sh`); released in v4.0.0. v3.0.0 carried a published inventory this record
-no longer holds (see the alternatives) and should not be adopted.
+(`lib/sh/tofu-check.sh`). v3.0.0 carried a published inventory this record no longer holds (see
+the alternatives) and should not be adopted.
 
 ## Context
 
@@ -40,7 +40,7 @@ repository; this record is the new decision 0001 asks for, for `tofu-check` only
    every failure. It needs no credentials. Plan, apply and the variables each root writes stay
    in each infrastructure repository.
 
-## Alternatives considered
+## Alternatives
 
 - **Keep HCP, or read the OpenTofu state directly.** HCP is the outage being replaced. Reading the
   state would give deploy jobs the state, which holds every sensitive value.

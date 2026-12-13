@@ -169,7 +169,7 @@ A rebuilt or reinstalled server presents a new key and is refused until the vari
 that refusal is the point, so update the value only once the new key is checked the same way.
 
 **From v1.2.0 or older.** v1.2.1 locks Kamal 2.10.1, which passes an accessory's `volumes:` entry to
-Docker as written ([design record 0001](docs/design-records/0001-shared-deploy-components.md#amendment-2026-12-04-kamal-2101)):
+Docker as written ([record 0001](docs/decisions/0001-shared-deploy-components.md#consequences)):
 a relative host path (`data/textfile:/textfile`) is no longer prefixed with `$PWD`, so Docker reads
 it as a named volume and the accessory boots on an empty one. Write such a path as
 `$PWD/data/textfile:/textfile`, which renders the argument v1.2.0 passed.

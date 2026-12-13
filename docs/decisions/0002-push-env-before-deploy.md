@@ -1,8 +1,8 @@
-# 0002 Push the env files before kamal deploy
+# 002: Push the env files before kamal deploy
 
 Status: accepted, 2026-11-21.
 Implementation: `bin/ci-deploy-push-env` and step 5 of `CiDeploy::Deploy`
-(marcortola/ci-deploy#10); released in v1.2.0.
+(marcortola/ci-deploy#10).
 
 ## Context
 
@@ -52,7 +52,7 @@ a moment later see the new value. Upstream has two proposed fixes, neither in 2.
    this one. The unit test `test_boot_env_is_registered_on_kamals_app_cli_and_hidden` fails as
    soon as the locked Kamal defines `boot_env` itself.
 
-## Alternatives considered
+## Alternatives
 
 - **Waiting for upstream.** Leaves every pre-deploy migration reading stale secrets until a
   release ships either fix; neither had shipped in the locked version. Rejected for the interim.

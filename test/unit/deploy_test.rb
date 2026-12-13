@@ -308,7 +308,7 @@ class DeployTest
 end
 
 # The env push: each app role's secret env file reaches its hosts before kamal deploy runs the
-# pre-deploy hook (design record 0002).
+# pre-deploy hook (record 0002).
 class DeployTest
   def test_env_push_runs_after_the_build_immediately_before_kamal_deploy_with_the_deploy_arguments
     @runner.on(%w[kamal app version], serving(["192.0.2.10", PREVIOUS]))

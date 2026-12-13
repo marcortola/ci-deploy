@@ -98,7 +98,7 @@ class PushEnvTest < Minitest::Test
   end
 
   # The command is added to Kamal's app CLI, hidden from its help. Kamal itself must not ship one
-  # by that name: a Kamal release with the upstream fix replaces this script (design record 0002).
+  # by that name: a Kamal release with the upstream fix replaces this script (record 0002).
   def test_boot_env_is_registered_on_kamals_app_cli_and_hidden
     probe = <<~RUBY
       require "bundler/setup"

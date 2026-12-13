@@ -15,14 +15,14 @@ the decisions.
 
 ## Specs and decisions
 
-- `docs/specs/<capability>/spec.md` is a capability's current behaviour:
-  requirements with stable IDs and their scenarios, captures beside it, no
-  status line. A behaviour change edits it in the same pull request.
-- `docs/decisions/NNNN-<slug>.md` is one decision, unchanged once accepted
-  but for its status; a changed decision is a new record superseding it.
-- Read the capability's spec first, a decision only when changing why. A
-  capability spanning repositories is specced in each for its own surface,
-  linking the other's.
+- `docs/specs/<capability>/spec.md` is a capability's current behaviour, no
+  status line: each requirement a `### <ID> <title>` heading with a
+  `- Scenario: [GIVEN ...,] WHEN ..., THEN ...` bullet. A behaviour change
+  edits it in the same pull request.
+- `docs/decisions/NNNN-<slug>.md` is one decision, current text only,
+  unchanged once accepted but for its status; a change is a new record.
+- Read the spec first, a decision only when changing why. A capability
+  spanning repositories is specced in each, linking each other's.
 
 ## Releases
 

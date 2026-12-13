@@ -1,7 +1,7 @@
-# 0001 Shared deploy components
+# 001: Shared deploy components
 
 Status: accepted, 2026-10-08.
-Implementation: phase 1 (this repository); consumers migrated to v1.0.0 on 2026-10-09.
+Implementation: phase 1 (this repository).
 
 ## Context
 
@@ -11,7 +11,7 @@ output parsing, different rollback and retry behaviour, and a role-reconciliatio
 silently never ran because it compared against a configuration format Kamal no longer prints.
 Fixes landed in one copy and not in the others.
 
-[0004](0004-inventory-reader-and-opentofu-actions.md) adds `tofu-check`, the one CI toolchain
+[0004](0004-root-managed-deploy-variables-and-tofu-check.md) adds `tofu-check`, the one CI toolchain
 action this repository shares; the rest of this record stands as written below.
 
 ## Decision
@@ -62,7 +62,7 @@ action this repository shares; the rest of this record stands as written below.
     consumers retire their long-lived `dev` branch, and staging is deployed only by hand,
     resetting it to the production branch on demand.
 
-## Alternatives considered
+## Alternatives
 
 - **Reusable workflows** instead of composite actions: they hide steps from the consumer's job,
   cannot share a job's checkout and SSH state with local steps, and fix the job layout. Rejected.

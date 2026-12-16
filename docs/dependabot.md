@@ -6,7 +6,9 @@ Dependabot updates action references per directory, without descending into subd
 References to ci-deploy live only in top-level workflows, so one entry for
 `/.github/workflows` updates every pin together, weekly, as one grouped pull request; the root
 entry keeps the component's usual cadence for every other action and ignores ci-deploy, so the
-two never race.
+two never race. Every consumer takes both entries, a repository whose only reference is a
+pull-request check such as `tofu-check` included: without the weekly entry its pin moves at the
+root entry's cadence and falls behind the other consumers.
 
 ```yaml
 version: 2

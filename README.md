@@ -119,6 +119,8 @@ it, and removes every step using an action v4 no longer ships. To move:
 3. Drop `outputs-map`, the `terraform-*` inputs and their token secret.
 4. Add `tofu-check` to the pull-request checks of the repository holding the roots.
 5. Move every reference to the v4.0.0 SHA.
+6. Give every repository that now references ci-deploy, the one holding the roots included, the
+   [Dependabot template](docs/dependabot.md)'s weekly entry.
 
 ## Migrating from v1 to v2
 

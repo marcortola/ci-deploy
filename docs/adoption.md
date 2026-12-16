@@ -25,6 +25,12 @@ phases and their order stay in the component.
    host key. The README's [Migrating from v1 to v2](../README.md#migrating-from-v1-to-v2) says
    what to put there and how to get it.
 
+   A setup step that reaches no host, such as a configuration check in a pull-request job without
+   an environment, still needs `known-hosts`: pass one literal line for the nonexistent
+   `ci.invalid`, with the public half of a key generated once and discarded, so it pins no real
+   host and trusts nothing. Use a literal, not `vars.KNOWN_HOSTS`, because GitHub does not
+   document whether `vars` reach runs Dependabot triggers.
+
    In a deploy job, pass setup the same destination expression as the deploy step, as
    `report-destination` (and the deploy's `environment-name`, if it sets one, as
    `report-environment-name`; a configuration without destinations passes

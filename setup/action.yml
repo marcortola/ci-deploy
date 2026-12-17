@@ -119,7 +119,7 @@ runs:
       run: sh "$GITHUB_ACTION_PATH/../lib/sh/setup-paths.sh"
 
     - name: Set up Ruby and the locked Kamal bundle
-      uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
       with:
         working-directory: ${{ github.action_path }}/..
         bundler-cache: true

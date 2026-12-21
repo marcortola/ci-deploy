@@ -1,4 +1,4 @@
-# 003: Pin SSH host keys
+# 0003: Pin SSH host keys
 
 Status: accepted, 2026-12-09.
 Implementation: setup's `known-hosts` input, `CiDeploy::KnownHosts` and the strict options of
@@ -64,11 +64,11 @@ pinned host keys for automated SSH.
   the attack this guards against. Rejected.
 - **An optional input, strict only when set.** Leaves every consumer that does not act
   unprotected and still on v2. Rejected.
-- **Host keys from a published inventory output** (`known-hosts-output`, read by setup from
-  [0004](0004-root-managed-deploy-variables-and-tofu-check.md)'s first inventory, as an alternative to
-  `known-hosts`, exactly one of the two required and pinned after the inventory steps). Shipped
-  in v3.0.0 and withdrawn with the inventory in v4.0.0: the roots write the lines as a variable
-  instead, and nothing is left to read the inventory.
+- **Host keys from a published inventory output** (`known-hosts-output`, read by setup from the
+  inventory [0004](0004-root-managed-deploy-variables-and-tofu-check.md) rejects, as an
+  alternative to `known-hosts`, exactly one of the two required and pinned after the inventory
+  steps). Rejected: the roots write the lines as a variable instead, and nothing is left to read
+  the inventory.
 - **Fingerprints instead of keys.** Neither OpenSSH nor net-ssh pins a host by fingerprint
   through known_hosts. Rejected; a fingerprint is refused with a message saying so.
 - **Passing `verify_host_key` through Kamal's configuration.** Kamal 2.10 has no such option;
@@ -89,21 +89,3 @@ pinned host keys for automated SSH.
 - OpenSSH reads the account's home directory from the password database, net-ssh reads `HOME`.
   Where they differ (some container jobs) the helpers find no keys and refuse every host: the
   failure is closed.
-
-## Evidence and limits
-
-The net-ssh behaviour is read from the 7.3.6 gem's source (`Net::SSH::Config`,
-`Net::SSH::Verifiers`) and the SSHKit lookup from the 1.25.1 gem's
-(`lib/sshkit/backends/netssh/known_hosts.rb`), and exercised: `test/unit/known_hosts_test.rb`
-connects through SSHKit's net-ssh backend with a home holding the written files, through a
-ProxyCommand that runs `sshd -i`, and gets `HostKeyUnknown` for a host not pinned and
-`HostKeyMismatch` for a different key; it also asks SSHKit's lookup for `name,address` against
-a written file, finding the one-line and hashed entries and not the name-only or two-line ones. The
-helpers' tests (`test/unit/host_control_test.rb`, `test/unit/reconcile_test.rb`) run real `ssh`
-against the same sshd and see "Host key verification failed". The integration suite pins its
-Docker-in-Docker servers through `bin/ci-deploy known-hosts`, deploys with them, then shows Kamal
-refusing both an unpinned and a mismatched key. The remote-consumption workflow runs the
-published setup with and without the input.
-
-Not exercised: a self-hosted runner, a container job, a jump host and a remote builder; each
-relies on OpenSSH or net-ssh reading the same `~/.ssh` files, which the tests do not cover there.

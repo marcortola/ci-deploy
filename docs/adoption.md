@@ -147,8 +147,8 @@ a setting; none is decided silently.
 | Hook runner | console from a fresh container with `bin/console`; Node in the live container (post-deploy) or a fresh one; Python with a `python` prefix and no role filter; one configuration file per environment with no destination | `ci_deploy_exec MODE`, `ci_deploy_symfony`, `ci_deploy_node`, `ci_deploy_python`; `CI_DEPLOY_HOOK_ROLES` (empty for none), `CI_DEPLOY_HOOK_CONFIG`; `-d` only when Kamal sets a destination. |
 | Hook retries | a local `retry` helper | `ci_deploy_retry ATTEMPTS SLEEP CMD...`. |
 | Dependabot security merge | merge only; merge and dispatch the deploy workflow | `deploy-workflow` input of `dependabot-merge`. |
-| Toolchain versions and CI steps (Node, PHP, container builds) | per component | Not shared: they stay in each component ([decision 0001](decisions/0001-shared-deploy-components.md), decision 8). |
-| OpenTofu checks | per infrastructure repository | `tofu-check` (formatting, validate and tests without credentials; decision 0004); plan, apply and the variables each root writes stay in each infrastructure repository. |
+| Toolchain versions and CI steps (Node, PHP, container builds) | per component | Not shared: they stay in each component ([record 0001](decisions/0001-shared-deploy-components.md) § Decision, item 8). |
+| OpenTofu checks | per infrastructure repository | `tofu-check` (formatting, validate and tests without credentials; [record 0004](decisions/0004-root-managed-deploy-variables-and-tofu-check.md)); plan, apply and the variables each root writes stay in each infrastructure repository. |
 
 ## Behaviour changes to review before adopting
 
@@ -179,7 +179,7 @@ a setting; none is decided silently.
   pre-connect hook once more (with `KAMAL_COMMAND=app`, `KAMAL_SUBCOMMAND=boot_env`; not with
   `skip-hooks`), so that hook must tolerate running twice. A failed push stops the deploy as
   `env-push-failed` with nothing rolled back
-  ([decision 0002](decisions/0002-push-env-before-deploy.md)).
+  ([record 0002](decisions/0002-push-env-before-deploy.md)).
 
 ## Running Kamal by hand (break-glass)
 

@@ -1,9 +1,8 @@
-# 004: Deploy values from root-managed variables; share the OpenTofu check
+# 0004: Deploy values from root-managed variables; share the OpenTofu check
 
 Status: accepted, 2026-12-10.
 Implementation: the removal of setup's HCP reader and `outputs-map`, and the `tofu-check` action
-(`lib/sh/tofu-check.sh`). v3.0.0 carried a published inventory this record no longer holds (see
-the alternatives) and should not be adopted.
+(`lib/sh/tofu-check.sh`).
 
 ## Context
 
@@ -19,7 +18,7 @@ The infrastructure repositories also copy the same CI loop (format check, then p
 without backend, retried, and validate) from one to another; some have drifted to a hard-coded
 list of roots, which silently skips a new one. The loop has to be rewritten for OpenTofu in all of
 them at once. [0001](0001-shared-deploy-components.md) keeps CI toolchain actions out of this
-repository; this record is the new decision 0001 asks for, for `tofu-check` only.
+repository; this record is the new decision record 0001 asks for, for `tofu-check` only.
 
 ## Decision
 
@@ -45,11 +44,11 @@ repository; this record is the new decision 0001 asks for, for `tofu-check` only
 - **Keep HCP, or read the OpenTofu state directly.** HCP is the outage being replaced. Reading the
   state would give deploy jobs the state, which holds every sensitive value.
 - **A published inventory on S3, read through GitHub OIDC.** After each apply the infrastructure
-  published every non-sensitive output as one JSON object per environment
-  (`inventory-publish`), and setup assumed a reader role and fetched it for `outputs-map` and
-  `known-hosts-output`. Shipped in v3.0.0 and withdrawn on 2026-12-10: with no AWS account, no OIDC role and no CI apply job, nothing is left to host or
-  read the object, and the objection to variables (a write token in a CI apply job) no longer
-  holds. v4.0.0 removes it.
+  publishes every non-sensitive output as one JSON object per environment
+  (`inventory-publish`), and setup assumes a reader role and fetches it for `outputs-map` and
+  `known-hosts-output`. Rejected: with no AWS account, no OIDC role and no CI apply job, nothing
+  is left to host or read the object, and the objection to variables (a write token in a CI
+  apply job) does not hold.
 - **The same inventory on R2** with a static read token per app repository. Rejected: it keeps a
   reader, a token per repository and a publish step for values a root can write as variables
   directly.
@@ -65,14 +64,3 @@ repository; this record is the new decision 0001 asks for, for `tofu-check` only
   environment's secrets.
 - This repository now releases for infrastructure repositories too: a change to `tofu-check`
   follows the same pinning and re-pin procedure as the deploy actions.
-
-## Evidence and limits
-
-The remote-consumption workflow runs the published `tofu-check` with the real OpenTofu on
-fixtures carrying an S3 backend and a KMS state encryption block, with no AWS environment,
-passing on clean roots and failing with both failures named; locally the same commands passed
-with OpenTofu 1.13.1 under an empty environment.
-
-Root-written environment variables reaching setup through `toJSON(vars)` are tested only with
-literal JSON in the remote consumer; the first root-managed deploy (calcuonline) is the
-end-to-end proof.

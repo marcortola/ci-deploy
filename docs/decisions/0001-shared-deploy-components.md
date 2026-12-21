@@ -1,4 +1,4 @@
-# 001: Shared deploy components
+# 0001: Shared deploy components
 
 Status: accepted, 2026-10-08.
 Implementation: phase 1 (this repository).
@@ -71,10 +71,9 @@ action this repository shares; the rest of this record stands as written below.
 - **Moving tags** (`@v1`): convenient, but mutable and not reviewable. Rejected for SHA pins.
 - **Pinning the proxy version in the shared configuration helpers**: would make every deploy an
   implicit proxy change on shared hosts. Rejected.
-- **Shared Node, PHP, Terraform and container actions.** Built in phase 1 and cut before release,
-  for the reason in decision 8.
-- **A local launcher** (`ci-deploy-local`) installing the same bundle on a workstation. Built in
-  phase 1 and cut before release, for the reason in decision 9.
+- **Shared Node, PHP, Terraform and container actions.** Rejected, for the reason in decision 8.
+- **A local launcher** (`ci-deploy-local`) installing the same bundle on a workstation. Rejected,
+  for the reason in decision 9.
 - **Refusing the production branch for any non-production destination**, with
   `branch-policy: off` on the manual staging deploy. Rejected: `off` also drops the
   workflow-commit check and the no-destination guard.
@@ -98,20 +97,4 @@ action this repository shares; the rest of this record stands as written below.
   (`data/sub:/data`, `./data:/data`) is passed to Docker unchanged instead of being prefixed with
   `$PWD`. An accessory with a named volume booted under v1.0.0 to v1.2.0 keeps running on
   `$HOME/<name>` until its next `kamal accessory boot` or `reboot`, which then mounts the Docker
-  volume; its data must be moved into the volume first. No consumer scanned on 2026-12-04 was
-  affected.
-
-## Evidence and limits
-
-The deploy flow, hooks, operations and proxy upgrade are covered by the unit suite and by the
-integration suite (`script/integration`), which deploys to disposable Docker-in-Docker hosts over
-SSH, including two applications sharing one proxy upgraded from v0.8.1 to v0.9.0. Neither
-exercises a real registry with authentication, Terraform Cloud, or real notification endpoints;
-those paths are covered by unit tests with stubs only.
-
-The branch policy is covered by the unit and CLI-process tests. The remote-consumption workflow
-runs on pull requests, whose ref is never the production branch, so no remote run exercises a
-production-branch deploy to staging.
-
-This repository's only accessory test uses an absolute path; the named-volume behaviour rests on
-upstream's `volume args with docker named volume` test and the v2.10.0...v2.10.1 comparison.
+  volume; its data must be moved into the volume first.

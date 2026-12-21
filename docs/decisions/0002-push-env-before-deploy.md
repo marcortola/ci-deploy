@@ -1,4 +1,4 @@
-# 002: Push the env files before kamal deploy
+# 0002: Push the env files before kamal deploy
 
 Status: accepted, 2026-11-21.
 Implementation: `bin/ci-deploy-push-env` and step 5 of `CiDeploy::Deploy`
@@ -6,8 +6,9 @@ Implementation: `bin/ci-deploy-push-env` and step 5 of `CiDeploy::Deploy`
 
 ## Context
 
-Kamal 2.10.0, the version `Gemfile.lock` fixes, runs the pre-deploy hook before it writes the
-role env files the new containers read:
+Kamal runs the pre-deploy hook before it writes the role env files the new containers read. The
+lines below are the 2.10.0 gem's; 2.10.1, the version `Gemfile.lock` fixes, changes only
+accessory volumes ([0001](0001-shared-deploy-components.md)):
 
 - `kamal deploy` runs the pre-deploy hook inside the deploy lock, then `app boot`
   (`lib/kamal/cli/main.rb:33-34`).
@@ -16,12 +17,13 @@ role env files the new containers read:
   "0600"` (`lib/kamal/cli/app/boot.rb:50-51`).
 - Every app container, including the disposable one `kamal app exec` starts, gets that file as
   `--env-file` (`lib/kamal/configuration/role.rb:94-108`), at
-  `.kamal/apps/<service>[-<destination>]/env/roles/<role>.env` (`lib/kamal/configuration.rb:234-248`).
+  `.kamal/apps/<service>[-<destination>]/env/roles/<role>.env`
+  (`lib/kamal/configuration.rb:234-248`).
 
 So a hook that runs a command in a new container of the incoming image (`ci_deploy_exec
 new-image`, the documented way to run migrations) reads the env file of the previous deploy: a
 secret added or rotated in this deploy is missing or stale there, while the containers that boot
-a moment later see the new value. Upstream has two proposed fixes, neither in 2.10.0: a hidden
+a moment later see the new value. Upstream has two proposed fixes, neither in 2.10.1: a hidden
 `kamal app boot_env` that uploads the env files (basecamp/kamal#1870) and `kamal app exec
 --push-secrets` (basecamp/kamal#1742).
 
@@ -92,25 +94,3 @@ a moment later see the new value. Upstream has two proposed fixes, neither in 2.
   hand, or through the operations action's free `kamal` arguments, does not; the break-glass
   procedure in [adoption](../adoption.md#running-kamal-by-hand-break-glass) runs
   `ci-deploy-push-env` first.
-
-## Evidence and limits
-
-The Kamal behaviour above is read from the 2.10.0 gem's source at the lines cited. Unit tests
-cover the order (after the build, image check and before-deploy command, right before `kamal
-deploy`, also with `skip-hooks`), that no push runs after a failed build, missing image or failed
-before-deploy command, and `env-push-failed` with no deploy and no rollback
-(`test/unit/deploy_test.rb`, `test/unit/cli_test.rb`). `test/unit/push_env_test.rb` runs the
-script against the locked Kamal with no server: the command Kamal dispatches, the hook
-environment, `--skip-hooks` and the error reporting. The remote-consumption workflow checks the
-published action calls the push right before `deploy`. The integration suite changes a secret
-between two deploys to two Docker-in-Docker hosts. Its pre-deploy hook starts a new container of
-the incoming image on each host, the primary through `ci_deploy_exec new-image` and the second
-host through `kamal app exec --hosts`, and the suite checks that both read the new value. Those
-reads run before `app boot`, which rewrites the env files after the hook, so only the push can
-have written the value they see; the second host's env file is also checked after the deploy,
-which alone would pass without the push.
-
-Not exercised by a test: the push meeting a held lock (Kamal's own `with_lock` path), a push that
-reaches some hosts and fails on others, more than one role per host, and adapter-backed secrets.
-The tripwire test catches #1870 landing in Kamal, not #1742, whose `exec --push-secrets` has to
-be noticed in the Kamal changelog when the locked version is bumped.

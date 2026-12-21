@@ -19,6 +19,10 @@ of `main` whose checks passed.
    after which every deploy to a host with an older proxy fails until the
    [proxy procedure](proxy.md) runs there. Read that constant in the new Kamal before releasing,
    and when it changes, say so in the release notes as an action every consumer must take.
+   Whenever the locked Kamal changes, patch included, read its changelog for
+   `kamal app exec --push-secrets` (basecamp/kamal#1742): the `boot_env` tripwire test catches
+   only #1870, and either fix ends the env push
+   ([record 0002](decisions/0002-push-env-before-deploy.md) § Decision, item 6).
 3. Tag the merge commit and push the tag:
 
    ```sh

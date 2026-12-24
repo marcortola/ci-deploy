@@ -1,6 +1,6 @@
 # A tiny HTTP application: answers its name and the running Kamal version. HEALTH=fail builds an
 # image whose health check never passes; FAIL_BUILD=1 makes the build itself fail.
-FROM busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+FROM busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
 ARG FAIL_BUILD=0
 ARG HEALTH=ok
 RUN [ "$FAIL_BUILD" != 1 ]

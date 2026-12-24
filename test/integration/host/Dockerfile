@@ -1,5 +1,5 @@
 # A disposable deploy target: Docker-in-Docker with sshd. Kamal reaches it over SSH like a server.
-FROM docker:29-dind@sha256:637dfe00c0d4978768f4037864ecf8cb35f7a7ca6125f588fda21846f324141f
+FROM docker:29-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
 RUN apk add --no-cache openssh-server socat \
     && ssh-keygen -A \
     && sed -i 's/^root:!/root:*/' /etc/shadow \
